@@ -65,12 +65,13 @@ The prior `docs/IMPROVEMENTS.md` described many features as complete without evi
 
 - Backend: `server.js`, `config/db.js`, `middlewares/authMiddleware.js`, `middlewares/errorMiddleware.js`, all four route files, all four controllers, `model/User.js`, `model/Teacher.js`, `model/Student.js`, `model/Appointment.js`, `seeder.js`.
 - Frontend: `CLIENT/src/App.js`, `CLIENT/src/actions/userActions.js`, `CLIENT/src/actions/studentActions.js`, `CLIENT/src/actions/teacherActions.js`, `CLIENT/src/actions/appointmentActions.js`, `CLIENT/src/components/StudentCalendar.js`, `CLIENT/src/pages/Register.js`, `CLIENT/src/pages/AppointmentSubmit.js`, `CLIENT/src/pages/StudentSearch.js`, `CLIENT/src/pages/AppointmentRequestList.js`, `CLIENT/src/pages/StudentAppointmentList.js`.
-- Tests, scripts and docs: `test/security-and-booking.test.js`, `scripts/start-local.ps1`, `scripts/smoke-local.js`, `scripts/ui-smoke.js`, `README.md`, `docs/SEEDER-README.md`, `docs/setup-mongodb.md`, `docs/IMPROVEMENTS.md`, `PROJECT_FIX_REPORT.md`.
+- Tests, scripts and docs: `.gitignore`, `test/security-and-booking.test.js`, `scripts/start-local.ps1`, `scripts/smoke-local.js`, `scripts/ui-smoke.js`, `README.md`, `docs/SEEDER-README.md`, `docs/setup-mongodb.md`, `docs/IMPROVEMENTS.md`, `PROJECT_FIX_REPORT.md`.
 - Package scripts changed in root `package.json` and `CLIENT/package.json`. Dependency lockfiles were not intentionally changed.
 
 ## Remaining issues and limitations
 
 - The existing `.env` still contains a remote MongoDB target. Local launch overrides it safely and development startup rejects remote targets; keep using `npm run dev` for manual testing.
+- The public GitHub repository history contains a previously committed, now-deleted `.env` with credentials. No credentials were included in this repair branch; rotate the exposed credentials. History was not rewritten.
 - The admin dashboard still contains hard-coded demo statistics, and some legacy unused action creators target routes that do not exist. They are not part of the current rendered flows.
 - CRA 5 and several locked dependencies are outdated; dependency modernization was not attempted to avoid an unrelated migration.
 - The UI smoke uses headless Edge and checks student appointment history; it is not a full interactive cross-browser E2E suite.
