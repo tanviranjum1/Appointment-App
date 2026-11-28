@@ -18,6 +18,7 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
 import Button from "@mui/material/Button";
+import dayjs from "dayjs";
 
 const AppointmentRequestList = () => {
   const dispatch = useDispatch();
@@ -39,7 +40,7 @@ const AppointmentRequestList = () => {
     } else {
       dispatch(listAppointmentRequestsForTeacher({ status: "" }));
     }
-  }, [dispatch, userInfo]);
+  }, [dispatch, userInfo, navigate]);
 
   const submitHandler = (event) => {
     event.preventDefault();
@@ -50,7 +51,9 @@ const AppointmentRequestList = () => {
     const userConfirmed = window.confirm("Are you sure to approve the request");
 
     if (userConfirmed) {
-      dispatch(updateAppointment({ _id: id, status: "Approved" }));
+      dispatch(updateAppointment({ _id: id, status: "Approved" }))
+        .then(() => dispatch(listAppointmentRequestsForTeacher({ status })))
+        .catch(() => {});
     }
   };
 
@@ -58,7 +61,9 @@ const AppointmentRequestList = () => {
     const userConfirmed = window.confirm("Are you sure to reject the request");
 
     if (userConfirmed) {
-      dispatch(updateAppointment({ _id: id, status: "Rejected" }));
+      dispatch(updateAppointment({ _id: id, status: "Rejected" }))
+        .then(() => dispatch(listAppointmentRequestsForTeacher({ status })))
+        .catch(() => {});
     }
   };
 
@@ -135,10 +140,10 @@ const AppointmentRequestList = () => {
                     <StyledTableCell>
                       {appointment.studentUserId.name}
                     </StyledTableCell>
-                    <StyledTableCell></StyledTableCell>
-                    <StyledTableCell></StyledTableCell>
+                    <StyledTableCell>{dayjs(appointment.start).format("MMM D, YYYY h:mm A")}</StyledTableCell>
+                    <StyledTableCell>{dayjs(appointment.end).diff(dayjs(appointment.start), "minute")} min</StyledTableCell>
                     <StyledTableCell>
-                      {appointment.status == "Submitted" ? (
+                      {appointment.status === "Submitted" ? (
                         <>
                           <Button
                             variant="contained"
@@ -193,3 +198,4 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
 }));
 
 export default AppointmentRequestList;
+

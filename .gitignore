@@ -2,5 +2,26 @@ todo.txt
 /node_modules
 notes.txt
 .env
+SEEDER-README.md
+login_credentials.md
+IMPROVEMENTS.md
+env.backend
+/sample-data
 
+# Local secrets and environment variants
+.env*
+!.env.example
+env.backend*
+env.frontend
+login_credentials.md
+**/*credentials*.json
+
+# Local data, logs, and generated artifacts
+/data.json
+*.log
+*.sqlite
+*.sqlite3
+*.db
+/coverage
+/CLIENT/coverage
 

@@ -1,15 +1,18 @@
 const express = require("express");
 const router = express.Router();
 const appointmentsControllers = require("../controllers/appointments-controllers.js");
+const protect = require("../middlewares/authMiddleware");
+const { authorize } = protect;
 
-router.get("/", appointmentsControllers.getAppointments);
+router.get("/", protect, authorize("admin"), appointmentsControllers.getAppointments);
 
-router.get("/:id", appointmentsControllers.getAppointmentById);
+router.get("/:id", protect, appointmentsControllers.getAppointmentById);
 
-router.post("/", appointmentsControllers.createAppointment);
+router.post("/", protect, authorize("student"), appointmentsControllers.createAppointment);
 
-router.patch("/:id", appointmentsControllers.updateAppointmentById);
+router.patch("/:id", protect, authorize("teacher"), appointmentsControllers.updateAppointmentById);
 
-router.delete("/:id", appointmentsControllers.deleteAppointmentById);
+router.delete("/:id", protect, authorize("admin"), appointmentsControllers.deleteAppointmentById);
 
 module.exports = router;
+

@@ -6,9 +6,14 @@
   "scripts": {
     "start": "node server",
     "server": "nodemon server",
-    "client": "npm start -prefix client",
-    "dev": "concurrently \"npm run server\" \"npm run client\"",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "client": "npm --prefix CLIENT start",
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
+    "dev:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-local.ps1",
+    "dev:services": "concurrently \"npm run server\" \"npm run client\"",
+    "seed": "node seeder.js",
+    "smoke:local": "node scripts/smoke-local.js",
+    "smoke:ui": "node scripts/ui-smoke.js",
+    "test": "node --test"
   },
   "author": "Tanvir Anjum",
   "license": "ISC",
@@ -30,3 +35,4 @@
     "nodemon": "^3.0.1"
   }
 }
+

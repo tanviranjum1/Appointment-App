@@ -6,6 +6,8 @@ const teacherSchema = mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
+      unique: true,
+      sparse: true,
     },
     courses: [
       {
@@ -20,6 +22,17 @@ const teacherSchema = mongoose.Schema(
         isBooked: { type: Boolean, default: false },
       },
     ],
+    calendarAvailability: [
+      {
+        title: { type: String, required: true },
+        start: { type: Date, required: true },
+        end: { type: Date, required: true },
+        dayOfWeek: { type: String },
+        isRecurring: { type: Boolean, default: false },
+        notes: { type: String },
+        color: { type: String, default: '#1976d2' },
+      },
+    ],
   },
   {
     timestamps: true,
@@ -27,3 +40,4 @@ const teacherSchema = mongoose.Schema(
 );
 
 module.exports = mongoose.model("Teacher", teacherSchema);
+

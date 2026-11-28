@@ -8,7 +8,6 @@ import {
   USER_REGISTER_SUCCESS,
   USER_CREATE_FAIL,
   USER_CREATE_REQUEST,
-  USER_CREATE_RESET,
   USER_CREATE_SUCCESS,
   USER_DELETE_FAIL,
   USER_DELETE_REQUEST,
@@ -21,7 +20,6 @@ import {
   USER_LIST_SUCCESS,
   USER_UPDATE_FAIL,
   USER_UPDATE_REQUEST,
-  USER_UPDATE_RESET,
   USER_UPDATE_SUCCESS,
 } from "../constants/userConstant";
 import axios from "axios";
@@ -37,7 +35,7 @@ export const login = (email, password) => async (dispatch) => {
     };
 
     const { data } = await axios.post(
-      `${process.env.REACT_APP_BACKEND_URL}/users/login`,
+      `/api/users/login`,
       { email, password },
       config
     );
@@ -49,6 +47,7 @@ export const login = (email, password) => async (dispatch) => {
 
     // set data to local storage.
     localStorage.setItem("userInfo", JSON.stringify(data));
+    return data;
   } catch (error) {
     dispatch({
       type: USER_LOGIN_FAIL,
@@ -67,7 +66,7 @@ export const logout = () => (dispatch) => {
   document.location.href = "/login";
 };
 
-export const register = (name, email, password, role) => async (dispatch) => {
+export const register = (name, email, password, role, studentId, department) => async (dispatch) => {
   try {
     dispatch({
       type: USER_REGISTER_REQUEST,
@@ -78,8 +77,8 @@ export const register = (name, email, password, role) => async (dispatch) => {
     };
 
     const { data } = await axios.post(
-      `${process.env.REACT_APP_BACKEND_URL}/users`,
-      { name, email, password, role },
+      `/api/users`,
+      { name, email, password, role, studentId, department },
       config
     );
 
@@ -88,14 +87,7 @@ export const register = (name, email, password, role) => async (dispatch) => {
       payload: data,
     });
 
-    // once register log them in.
-    dispatch({
-      type: USER_LOGIN_SUCCESS,
-      payload: data,
-    });
-
-    // set data to local storage.
-    localStorage.setItem("userInfo", JSON.stringify(data));
+    return data;
   } catch (error) {
     dispatch({
       type: USER_REGISTER_FAIL,
@@ -104,22 +96,22 @@ export const register = (name, email, password, role) => async (dispatch) => {
           ? error.response.data.message
           : error.message,
     });
+    throw error;
   }
 };
 
 export const userCreateAction =
-  (name, email, password, role) => async (dispatch) => {
+  (name, email, password, role) => async (dispatch, getState) => {
     try {
       dispatch({
         type: USER_CREATE_REQUEST,
       });
 
-      const config = {
-        headers: { "Content-Type": "application/json" },
-      };
+      const { userLogin: { userInfo } } = getState();
+      const config = { headers: { Authorization: `Bearer ${userInfo?.token}` } };
 
       const { data } = await axios.post(
-        `${process.env.REACT_APP_BACKEND_URL}/users`,
+        `/api/users/admin-create`,
         { name, email, password, role },
         config
       );
@@ -128,6 +120,7 @@ export const userCreateAction =
         type: USER_CREATE_SUCCESS,
         payload: data,
       });
+      return data;
     } catch (error) {
       dispatch({
         type: USER_CREATE_FAIL,
@@ -136,6 +129,7 @@ export const userCreateAction =
             ? error.response.data.message
             : error.message,
       });
+      throw error;
     }
   };
 
@@ -157,7 +151,7 @@ export const listUsers = (roleObj) => async (dispatch, getState) => {
     };
 
     const { data } = await axios.post(
-      `${process.env.REACT_APP_BACKEND_URL}/users/list`,
+      `/api/users/list`,
       roleObj,
       config
     );
@@ -184,7 +178,7 @@ export const listTeacherUsers = () => async (dispatch) => {
     });
 
     const { data } = await axios.get(
-      `${process.env.REACT_APP_BACKEND_URL}/users/teacher`,
+      `/api/users/teacher`,
       {}
     );
 
@@ -210,7 +204,7 @@ export const listStudentUsers = () => async (dispatch) => {
     });
 
     const { data } = await axios.get(
-      `${process.env.REACT_APP_BACKEND_URL}/users/student`,
+      `/api/users/student`,
       {}
     );
 
@@ -236,7 +230,7 @@ export const listUnregisteredUsers = () => async (dispatch) => {
     });
 
     const { data } = await axios.get(
-      `${process.env.REACT_APP_BACKEND_URL}/users/unregistered`,
+      `/api/users/unregistered`,
       {}
     );
 
@@ -272,7 +266,7 @@ export const deleteUser = (id) => async (dispatch, getState) => {
     };
 
     await axios.delete(
-      `${process.env.REACT_APP_BACKEND_URL}/users/${id}`,
+      `/api/users/${id}`,
       config
     );
 
@@ -312,7 +306,7 @@ export const createUser = (user) => async (dispatch, getState) => {
     };
 
     const { data } = await axios.post(
-      `${process.env.REACT_APP_BACKEND_URL}/users`,
+      `/api/users/admin-create`,
       user,
       config
     );
@@ -344,10 +338,12 @@ export const updateUser = (user) => async (dispatch, getState) => {
       type: USER_UPDATE_REQUEST,
     });
 
+    const { userLogin: { userInfo } } = getState();
+    const config = { headers: { Authorization: `Bearer ${userInfo?.token}` } };
     const { data } = await axios.put(
-      `${process.env.REACT_APP_BACKEND_URL}/users/${user._id}`,
+      `/api/users/${user._id}`,
       user,
-      {}
+      config
     );
 
     dispatch({
@@ -389,7 +385,7 @@ export const adminRegisterUser = (id) => async (dispatch, getState) => {
     };
 
     const { data } = await axios.patch(
-      `${process.env.REACT_APP_BACKEND_URL}/users/admin-registeruser`,
+      `/api/users/admin-registeruser`,
       { id },
       config
     );
@@ -415,14 +411,13 @@ export const adminRegisterUser = (id) => async (dispatch, getState) => {
   }
 };
 
-export const listUserDetails = (id) => async (dispatch) => {
+export const listUserDetails = (id) => async (dispatch, getState) => {
   try {
     dispatch({ type: USER_DETAILS_REQUEST });
 
-    console.log("Action hit");
-    const { data } = await axios.get(
-      `${process.env.REACT_APP_BACKEND_URL}/users/${id}`
-    );
+    const { userLogin: { userInfo } } = getState();
+    const config = { headers: { Authorization: `Bearer ${userInfo?.token}` } };
+    const { data } = await axios.get(`/api/users/${id}`, config);
 
     dispatch({
       type: USER_DETAILS_SUCCESS,
@@ -438,3 +433,4 @@ export const listUserDetails = (id) => async (dispatch) => {
     });
   }
 };
+

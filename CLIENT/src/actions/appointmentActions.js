@@ -26,7 +26,7 @@ export const createAppointment = (app) => async (dispatch, getState) => {
     };
 
     const { data } = await axios.post(
-      `${process.env.REACT_APP_BACKEND_URL}/appointments`,
+      `/api/appointments`,
       app,
       config
     );
@@ -35,6 +35,7 @@ export const createAppointment = (app) => async (dispatch, getState) => {
       type: APPOINTMENT_CREATE_SUCCESS,
       payload: data,
     });
+    return data;
   } catch (error) {
     const message =
       error.response && error.response.data.message
@@ -49,25 +50,29 @@ export const createAppointment = (app) => async (dispatch, getState) => {
       type: APPOINTMENT_CREATE_FAIL,
       payload: message,
     });
+    throw error;
   }
 };
 
-export const updateAppointment = (appointment) => async (dispatch) => {
+export const updateAppointment = (appointment) => async (dispatch, getState) => {
   try {
     dispatch({
       type: APPOINTMENT_UPDATE_REQUEST,
     });
 
+    const { userLogin: { userInfo } } = getState();
+    const config = { headers: { Authorization: `Bearer ${userInfo?.token}` } };
     const { data } = await axios.patch(
-      `${process.env.REACT_APP_BACKEND_URL}/appointments/${appointment._id}`,
+      `/api/appointments/${appointment._id}`,
       appointment,
-      {}
+      config
     );
 
     dispatch({
       type: APPOINTMENT_UPDATE_SUCCESS,
       payload: data,
     });
+    return data;
   } catch (error) {
     const message =
       error.response && error.response.data.message
@@ -82,5 +87,7 @@ export const updateAppointment = (appointment) => async (dispatch) => {
       type: APPOINTMENT_UPDATE_FAIL,
       payload: message,
     });
+    throw error;
   }
 };
+
