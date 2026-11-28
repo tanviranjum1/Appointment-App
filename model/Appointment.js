@@ -28,6 +28,10 @@ const appointmentSchema = new Schema(
       required: true,
       ref: "User",
     },
+    availabilitySlotId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Teacher",
+    },
     status: {
       type: String,
       required: true,
@@ -40,3 +44,4 @@ const appointmentSchema = new Schema(
 );
 
 module.exports = mongoose.model("Appointment", appointmentSchema);
+

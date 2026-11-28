@@ -1,52 +1,48 @@
-import axios from "axios";
 import {
   TEACHER_PROFILE_REQUEST,
   TEACHER_PROFILE_SUCCESS,
   TEACHER_PROFILE_FAIL,
-  TEACHER_PROFILE_DELETE_COURSE_FAIL,
-  TEACHER_PROFILE_DELETE_COURSE_REQUEST,
-  TEACHER_PROFILE_DELETE_AVAILABILITY_SUCCESS,
-  TEACHER_PROFILE_DELETE_AVAILABILITY_FAIL,
-  TEACHER_PROFILE_DELETE_AVAILABILITY_REQUEST,
-  TEACHER_PROFILE_DELETE_COURSE_SUCCESS,
-  TEACHER_PROFILE_ADD_AVAILABILITY_FAIL,
-  TEACHER_PROFILE_ADD_AVAILABILITY_REQUEST,
-  TEACHER_PROFILE_ADD_AVAILABILITY_SUCCESS,
-  TEACHER_PROFILE_ADD_COURSE_FAIL,
   TEACHER_PROFILE_ADD_COURSE_REQUEST,
   TEACHER_PROFILE_ADD_COURSE_SUCCESS,
-  APPOINTMENT_LIST_FOR_TEACHER_FAIL,
-  APPOINTMENT_LIST_FOR_TEACHER_SUCCESS,
+  TEACHER_PROFILE_ADD_COURSE_FAIL,
+  TEACHER_PROFILE_ADD_AVAILABILITY_REQUEST,
+  TEACHER_PROFILE_ADD_AVAILABILITY_SUCCESS,
+  TEACHER_PROFILE_ADD_AVAILABILITY_FAIL,
+  TEACHER_PROFILE_DELETE_COURSE_REQUEST,
+  TEACHER_PROFILE_DELETE_COURSE_SUCCESS,
+  TEACHER_PROFILE_DELETE_COURSE_FAIL,
+  TEACHER_PROFILE_DELETE_AVAILABILITY_REQUEST,
+  TEACHER_PROFILE_DELETE_AVAILABILITY_SUCCESS,
+  TEACHER_PROFILE_DELETE_AVAILABILITY_FAIL,
+  TEACHER_AVAILABILITY_ADD_REQUEST,
+  TEACHER_AVAILABILITY_ADD_SUCCESS,
+  TEACHER_AVAILABILITY_ADD_FAIL,
+  TEACHER_AVAILABILITY_DELETE_REQUEST,
+  TEACHER_AVAILABILITY_DELETE_SUCCESS,
+  TEACHER_AVAILABILITY_DELETE_FAIL,
   APPOINTMENT_LIST_FOR_TEACHER_REQUEST,
+  APPOINTMENT_LIST_FOR_TEACHER_SUCCESS,
+  APPOINTMENT_LIST_FOR_TEACHER_FAIL,
 } from "../constants/teacherConstant";
-import { logout } from "./userActions";
+import axios from "axios";
 
-// Get current users profile . call it as soon as we go to the dashboard.
 export const getProfile = () => async (dispatch, getState) => {
-  //hit the api/profile/me in the backend which will give the profile of user logged in with the current token.
-
   try {
-    // it will know the id from the token.
-    // res.data. the route returns  the profile data.
-    dispatch({ type: TEACHER_PROFILE_REQUEST });
+    dispatch({
+      type: TEACHER_PROFILE_REQUEST,
+    });
 
     const {
       userLogin: { userInfo },
     } = getState();
 
-    console.log(userInfo.token);
-
     const config = {
       headers: {
-        "Content-Type": "application/json",
         Authorization: `Bearer ${userInfo.token}`,
       },
     };
 
-    const { data } = await axios.get(
-      `${process.env.REACT_APP_BACKEND_URL}/teachers/profile/me`,
-      config
-    );
+    const { data } = await axios.get("/api/teachers/profile/me", config);
 
     dispatch({
       type: TEACHER_PROFILE_SUCCESS,
@@ -63,145 +59,72 @@ export const getProfile = () => async (dispatch, getState) => {
   }
 };
 
-// Add Course
-export const addCourse = (formData) => async (dispatch, getState) => {
+export const addCourse = (courseData) => async (dispatch, getState) => {
   try {
-    console.log("reached here also");
     dispatch({
       type: TEACHER_PROFILE_ADD_COURSE_REQUEST,
     });
 
-    //config since sending data.
     const {
       userLogin: { userInfo },
     } = getState();
 
     const config = {
       headers: {
-        "Content-Type": "application/json",
         Authorization: `Bearer ${userInfo.token}`,
       },
     };
 
-    const { data } = await axios.put(
-      `${process.env.REACT_APP_BACKEND_URL}/teachers/profile/course`,
-      formData,
-      config
-    );
+    const { data } = await axios.put("/api/teachers/profile/course", courseData, config);
 
     dispatch({
       type: TEACHER_PROFILE_ADD_COURSE_SUCCESS,
       payload: data,
     });
   } catch (error) {
-    const message =
-      error.response && error.response.data.message
-        ? error.response.data.message
-        : error.message;
-
-    if (message === "Not authorized, token failed") {
-      dispatch(logout());
-    }
-
     dispatch({
       type: TEACHER_PROFILE_ADD_COURSE_FAIL,
-      payload: message,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
     });
   }
 };
 
-// // Add Availability
-export const addAvailability = (formData) => async (dispatch, getState) => {
+export const addAvailability = (availabilityData) => async (dispatch, getState) => {
   try {
-    console.log("reached here also");
     dispatch({
       type: TEACHER_PROFILE_ADD_AVAILABILITY_REQUEST,
     });
 
-    //config since sending data.
     const {
       userLogin: { userInfo },
     } = getState();
 
     const config = {
       headers: {
-        "Content-Type": "application/json",
         Authorization: `Bearer ${userInfo.token}`,
       },
     };
 
-    const { data } = await axios.put(
-      `${process.env.REACT_APP_BACKEND_URL}/teachers/profile/availability`,
-      formData,
-      config
-    );
+    const { data } = await axios.put("/api/teachers/profile/availability", availabilityData, config);
 
     dispatch({
       type: TEACHER_PROFILE_ADD_AVAILABILITY_SUCCESS,
       payload: data,
     });
   } catch (error) {
-    const message =
-      error.response && error.response.data.message
-        ? error.response.data.message
-        : error.message;
-
-    if (message === "Not authorized, token failed") {
-      dispatch(logout());
-    }
-
     dispatch({
       type: TEACHER_PROFILE_ADD_AVAILABILITY_FAIL,
-      payload: message,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
     });
   }
 };
 
-// Delete availability
-export const deleteAvailability = (id) => async (dispatch, getState) => {
-  try {
-    dispatch({
-      type: TEACHER_PROFILE_DELETE_AVAILABILITY_REQUEST,
-    });
-
-    const {
-      userLogin: { userInfo },
-    } = getState();
-
-    const config = {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${userInfo.token}`,
-      },
-    };
-
-    const { data } = await axios.delete(
-      `${process.env.REACT_APP_BACKEND_URL}/teachers/profile/availability/${id}`,
-      config
-    );
-
-    dispatch({
-      type: TEACHER_PROFILE_DELETE_AVAILABILITY_SUCCESS,
-      payload: data,
-    });
-  } catch (error) {
-    const message =
-      error.response && error.response.data.message
-        ? error.response.data.message
-        : error.message;
-
-    if (message === "Not authorized, token failed") {
-      dispatch(logout());
-    }
-
-    dispatch({
-      type: TEACHER_PROFILE_DELETE_AVAILABILITY_FAIL,
-      payload: message,
-    });
-  }
-};
-
-// Delete course
 export const deleteCourse = (id) => async (dispatch, getState) => {
   try {
     dispatch({
@@ -214,72 +137,161 @@ export const deleteCourse = (id) => async (dispatch, getState) => {
 
     const config = {
       headers: {
-        "Content-Type": "application/json",
         Authorization: `Bearer ${userInfo.token}`,
       },
     };
 
-    const { data } = await axios.delete(
-      `${process.env.REACT_APP_BACKEND_URL}/teachers/profile/course/${id}`,
-      config
-    );
+    await axios.delete(`/api/teachers/profile/course/${id}`, config);
 
     dispatch({
       type: TEACHER_PROFILE_DELETE_COURSE_SUCCESS,
-      payload: data,
     });
   } catch (error) {
-    const message =
-      error.response && error.response.data.message
-        ? error.response.data.message
-        : error.message;
-
-    if (message === "Not authorized, token failed") {
-      dispatch(logout());
-    }
-
     dispatch({
       type: TEACHER_PROFILE_DELETE_COURSE_FAIL,
-      payload: message,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
     });
   }
 };
 
-export const listAppointmentRequestsForTeacher =
-  (obj) => async (dispatch, getState) => {
-    try {
-      dispatch({
-        type: APPOINTMENT_LIST_FOR_TEACHER_REQUEST,
-      });
+export const deleteAvailability = (id) => async (dispatch, getState) => {
+  try {
+    dispatch({
+      type: TEACHER_PROFILE_DELETE_AVAILABILITY_REQUEST,
+    });
 
-      const {
-        userLogin: { userInfo },
-      } = getState();
+    const {
+      userLogin: { userInfo },
+    } = getState();
 
-      const config = {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${userInfo.token}`,
-        },
-      };
+    const config = {
+      headers: {
+        Authorization: `Bearer ${userInfo.token}`,
+      },
+    };
 
-      const { data } = await axios.post(
-        `${process.env.REACT_APP_BACKEND_URL}/teachers/appointments`,
-        obj,
-        config
-      );
+    await axios.delete(`/api/teachers/profile/availability/${id}`, config);
 
-      dispatch({
-        type: APPOINTMENT_LIST_FOR_TEACHER_SUCCESS,
-        payload: data,
-      });
-    } catch (error) {
-      dispatch({
-        type: APPOINTMENT_LIST_FOR_TEACHER_FAIL,
-        payload:
-          error.response && error.response.data.message
-            ? error.response.data.message
-            : error.message,
-      });
-    }
-  };
+    dispatch({
+      type: TEACHER_PROFILE_DELETE_AVAILABILITY_SUCCESS,
+    });
+  } catch (error) {
+    dispatch({
+      type: TEACHER_PROFILE_DELETE_AVAILABILITY_FAIL,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
+    });
+  }
+};
+
+// New calendar-based availability actions
+export const addTeacherAvailability = (slotData) => async (dispatch, getState) => {
+  try {
+    dispatch({
+      type: TEACHER_AVAILABILITY_ADD_REQUEST,
+    });
+
+    const {
+      userLogin: { userInfo },
+    } = getState();
+
+    const config = {
+      headers: {
+        Authorization: `Bearer ${userInfo.token}`,
+      },
+    };
+
+    const { data } = await axios.post("/api/teachers/calendar/availability", slotData, config);
+
+    dispatch({
+      type: TEACHER_AVAILABILITY_ADD_SUCCESS,
+      payload: data,
+    });
+
+    return data;
+  } catch (error) {
+    dispatch({
+      type: TEACHER_AVAILABILITY_ADD_FAIL,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
+    });
+    throw error;
+  }
+};
+
+export const deleteTeacherAvailability = (slotId) => async (dispatch, getState) => {
+  try {
+    dispatch({
+      type: TEACHER_AVAILABILITY_DELETE_REQUEST,
+    });
+
+    const {
+      userLogin: { userInfo },
+    } = getState();
+
+    const config = {
+      headers: {
+        Authorization: `Bearer ${userInfo.token}`,
+      },
+    };
+
+    await axios.delete(`/api/teachers/calendar/availability/${slotId}`, config);
+
+    dispatch({
+      type: TEACHER_AVAILABILITY_DELETE_SUCCESS,
+    });
+
+    return true;
+  } catch (error) {
+    dispatch({
+      type: TEACHER_AVAILABILITY_DELETE_FAIL,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
+    });
+    throw error;
+  }
+};
+
+// Appointment requests for teacher
+export const listAppointmentRequestsForTeacher = (obj) => async (dispatch, getState) => {
+  try {
+    dispatch({
+      type: APPOINTMENT_LIST_FOR_TEACHER_REQUEST,
+    });
+
+    const {
+      userLogin: { userInfo },
+    } = getState();
+
+    const config = {
+      headers: {
+        Authorization: `Bearer ${userInfo.token}`,
+      },
+    };
+
+    const { data } = await axios.post("/api/teachers/appointments", obj, config);
+
+    dispatch({
+      type: APPOINTMENT_LIST_FOR_TEACHER_SUCCESS,
+      payload: data,
+    });
+  } catch (error) {
+    dispatch({
+      type: APPOINTMENT_LIST_FOR_TEACHER_FAIL,
+      payload:
+        error.response && error.response.data.message
+          ? error.response.data.message
+          : error.message,
+    });
+  }
+};
+

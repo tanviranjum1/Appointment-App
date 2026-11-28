@@ -9,26 +9,23 @@ import InputLabel from "@mui/material/InputLabel";
 import Button from "@mui/material/Button";
 import { Link } from "react-router-dom";
 import MenuItem from "@mui/material/MenuItem";
-import FormHelperText from "@mui/material/FormHelperText";
+
 import Select from "@mui/material/Select";
 import TextField from "@mui/material/TextField";
+import Alert from "@mui/material/Alert";
 
 const Register = () => {
   const navigate = useNavigate();
 
   const dispatch = useDispatch();
   const userRegister = useSelector((state) => state.userRegister);
-  const { loading, error, userInfo, success } = userRegister;
+  const { loading, error, success } = userRegister;
+  const userLogin = useSelector((state) => state.userLogin);
+  const { userInfo } = userLogin;
 
-  const studentProfileCreate = useSelector(
-    (state) => state.studentProfileCreate
-  );
 
-  const {
-    loading: loadingCreate,
-    error: errorCreate,
-    profile: profileCreated,
-  } = studentProfileCreate;
+
+
 
   const [formData, setFormData] = useState({
     name: "",
@@ -37,7 +34,7 @@ const Register = () => {
     password2: "",
     role: "",
   });
-  const [message, setMessage] = useState(null);
+
 
   const [department, setDepartment] = useState("");
   const [studentId, setStudentId] = useState("");
@@ -47,16 +44,8 @@ const Register = () => {
   useEffect(() => {
     if (userInfo) {
       navigate("/");
-    } else if (role === "student") {
-      const profileCreator = async () => {
-        console.log("user_id", userInfo._id);
-        await dispatch(
-          register({ studentId, department, userId: userInfo._id })
-        );
-      };
-      profileCreator();
     }
-  }, [userInfo, success]);
+  }, [userInfo, navigate]);
 
   const onChange = (e) => {
     setFormData((prevState) => ({
@@ -69,11 +58,10 @@ const Register = () => {
     e.preventDefault();
 
     if (password !== password2) {
-      setMessage("Passwords don't match");
+      alert("Passwords don't match");
     } else {
       try {
-        await dispatch(register(name, email, password, role));
-        navigate("/users");
+        await dispatch(register(name, email, password, role, studentId, department));
       } catch (error) {
         console.error("Error:", error);
       }
@@ -94,9 +82,10 @@ const Register = () => {
       width="40%"
     >
       <h1>Register</h1>
+      {success && <Alert severity="success">Registration submitted. An administrator must approve your account before you can sign in.</Alert>}
       {error && <h1>{error}</h1>}
       {loading && <Loader />}
-      {message && <h1>{message}</h1>}
+
 
       <TextField
         id="name"
@@ -138,7 +127,7 @@ const Register = () => {
         </Select>
       </FormControl>
 
-      {role == "student" && (
+      {role === "student" && (
         <>
           <TextField
             id="studentId"
@@ -206,3 +195,4 @@ const Register = () => {
 };
 
 export default Register;
+

@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require("express");
 const morgan = require("morgan");
 const connectDB = require("./config/db");
@@ -7,11 +8,9 @@ const teachersRoutes = require("./routes/teachers");
 const studentsRoutes = require("./routes/students");
 
 const app = express();
-const port = 9291;
+const port = Number(process.env.PORT) || 9291;
 
 // connect to mongodb.
-connectDB();
-
 const { notFound, errorHandler } = require("./middlewares/errorMiddleware.js");
 
 if (process.env.NODE_ENV === "development") {
@@ -22,13 +21,8 @@ if (process.env.NODE_ENV === "development") {
 app.use(express.json());
 
 app.use((req, res, next) => {
-  const allowedOrigins = [`${process.env.REACT_APP_FRONTEND_URL}`];
-
-  const origin = req.headers.origin;
-  if (allowedOrigins.includes(origin)) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-  }
-
+  // Allow all origins in development
+  res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader(
     "Access-Control-Allow-Headers",
     "Origin, X-Requested-With, Content-Type, Accept, Authorization"
@@ -38,6 +32,7 @@ app.use((req, res, next) => {
     "GET, POST, PATCH, PUT, DELETE"
   );
 
+  if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
 
@@ -52,6 +47,10 @@ app.get("/", async function (req, res) {
 
 app.use(notFound, errorHandler);
 
-app.listen(port, () => {
-  console.log(`Now listening on port ${port}`);
-});
+connectDB()
+  .then(() => app.listen(port, () => console.log(`Now listening on port ${port}`)))
+  .catch((error) => {
+    console.error(`Application startup failed: ${error.message}`);
+    process.exit(1);
+  });
+

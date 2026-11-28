@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import Loader from "../share/Loader";
-import Message from "../share/Message";
 import { listUserDetails, updateUser } from "../actions/userActions";
 import { USER_UPDATE_RESET } from "../constants/userConstant";
 import { TextField } from "@mui/material";
@@ -30,7 +29,6 @@ const UserEdit = () => {
   const userUpdate = useSelector((state) => state.userUpdate);
   const {
     loading: loadingUpdate,
-    error: errorUpdate,
     success: successUpdate,
   } = userUpdate;
 
@@ -53,7 +51,7 @@ const UserEdit = () => {
         setIsRegistered(user.isRegistered);
       }
     }
-  }, [dispatch, id, user, successUpdate]);
+  }, [dispatch, id, user, successUpdate, navigate]);
 
   const submitHandler = (e) => {
     e.preventDefault();
@@ -130,6 +128,7 @@ const UserEdit = () => {
               </MenuItem>
               <MenuItem value="teacher">Teacher</MenuItem>
               <MenuItem value="student">Student</MenuItem>
+              <MenuItem value="admin">Admin</MenuItem>
             </Select>
             <FormHelperText>Required</FormHelperText>
           </FormControl>
@@ -138,7 +137,7 @@ const UserEdit = () => {
             <FormControlLabel
               control={
                 <Checkbox
-                  checked={isRegistered == true}
+                  checked={isRegistered === true}
                   onChange={(e) => setIsRegistered(!isRegistered)}
                 />
               }
@@ -158,3 +157,4 @@ const UserEdit = () => {
 };
 
 export default UserEdit;
+

@@ -119,9 +119,9 @@ const getAppointmentRequestsForLoggedInTeacher = asyncHandler(
         teacherUserId: req.user.id,
       };
 
-      if (status != "") {
+      if (["Submitted", "Approved", "Rejected"].includes(status)) {
         query.status = status;
-      } else {
+      } else if (!status || status === "") {
         query.status = "Submitted";
       }
       const appointments = await Appointment.find(query).populate(
@@ -136,6 +136,56 @@ const getAppointmentRequestsForLoggedInTeacher = asyncHandler(
   }
 );
 
+// @route    POST api/teachers/calendar/availability
+// @desc     Add calendar availability slot
+// @access   Private
+const addCalendarAvailability = asyncHandler(async (req, res) => {
+  try {
+    let teacher = await Teacher.findOne({ userId: req.user.id });
+
+    if (!teacher) {
+      teacher = new Teacher({
+        userId: req.user.id,
+        calendarAvailability: [req.body],
+      });
+    } else {
+      if (!teacher.calendarAvailability) {
+        teacher.calendarAvailability = [];
+      }
+      teacher.calendarAvailability.push(req.body);
+    }
+
+    await teacher.save();
+    res.json(teacher);
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).send("Server Error");
+  }
+});
+
+// @route    DELETE api/teachers/calendar/availability/:slotId
+// @desc     Delete calendar availability slot
+// @access   Private
+const deleteCalendarAvailability = asyncHandler(async (req, res) => {
+  try {
+    const foundTeacher = await Teacher.findOne({ userId: req.user.id });
+
+    if (!foundTeacher || !foundTeacher.calendarAvailability) {
+      return res.status(404).json({ msg: "Teacher or calendar availability not found" });
+    }
+
+    foundTeacher.calendarAvailability = foundTeacher.calendarAvailability.filter(
+      (slot) => slot._id.toString() !== req.params.slotId
+    );
+
+    await foundTeacher.save();
+    return res.status(200).json(foundTeacher);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ msg: "Server error" });
+  }
+});
+
 module.exports = {
   getMyProfile,
   addCourse,
@@ -143,4 +193,7 @@ module.exports = {
   addAvailability,
   deleteAvailability,
   getAppointmentRequestsForLoggedInTeacher,
+  addCalendarAvailability,
+  deleteCalendarAvailability,
 };
+

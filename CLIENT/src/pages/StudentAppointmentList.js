@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { listAppointmentRequestsOfStudent } from "../actions/studentActions";
 import { useNavigate } from "react-router-dom";
@@ -11,6 +11,7 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
+import dayjs from "dayjs";
 
 const StudentAppointmentList = () => {
   const dispatch = useDispatch();
@@ -32,7 +33,7 @@ const StudentAppointmentList = () => {
     } else {
       dispatch(listAppointmentRequestsOfStudent());
     }
-  }, [dispatch, userInfo]);
+  }, [dispatch, userInfo, navigate]);
 
   return (
     <>
@@ -68,8 +69,8 @@ const StudentAppointmentList = () => {
                     <StyledTableCell align="right">
                       {appointment.teacherUserId.name}
                     </StyledTableCell>
-                    <StyledTableCell align="right"></StyledTableCell>
-                    <StyledTableCell align="right"></StyledTableCell>
+                    <StyledTableCell align="right">{dayjs(appointment.start).format("MMM D, YYYY h:mm A")}</StyledTableCell>
+                    <StyledTableCell align="right">{dayjs(appointment.end).diff(dayjs(appointment.start), "minute")} min</StyledTableCell>
                     <StyledTableCell align="right">
                       {appointment.status}
                     </StyledTableCell>
@@ -104,3 +105,4 @@ const StyledTableRow = styled(TableRow)(({ theme }) => ({
 }));
 
 export default StudentAppointmentList;
+

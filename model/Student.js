@@ -6,6 +6,7 @@ const studentSchema = mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       required: true,
       ref: "User",
+      unique: true,
     },
     department: {
       type: String,
@@ -14,6 +15,8 @@ const studentSchema = mongoose.Schema(
     studentId: {
       type: String,
       required: [true, "Please add student Id"],
+      unique: true,
+      trim: true,
     },
   },
   {
@@ -22,3 +25,4 @@ const studentSchema = mongoose.Schema(
 );
 
 module.exports = mongoose.model("Student", studentSchema);
+

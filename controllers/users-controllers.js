@@ -2,24 +2,42 @@ const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const asyncHandler = require("express-async-handler");
 const User = require("../model/User");
+const Student = require("../model/Student");
 
 // @desc    Register new user
 // @route   POST /api/users
 // @access  Public
 const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password, role, studentId, department } = req.body;
 
   if (!name || !email || !password || !role) {
     res.status(400);
     throw new Error("Please add all fields");
   }
+  if (name.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < 8) {
+    res.status(400);
+    throw new Error("Enter a valid name and email, and a password with at least 8 characters");
+  }
+  if (!["teacher", "student"].includes(role)) {
+    res.status(400);
+    throw new Error("Invalid role");
+  }
+  if (role === "student" && (!studentId?.trim() || !department?.trim())) {
+    res.status(400);
+    throw new Error("Student ID and department are required");
+  }
 
   // Check if user exists
-  const userExists = await User.findOne({ email });
+  const normalizedEmail = email.trim().toLowerCase();
+  const userExists = await User.findOne({ email: normalizedEmail });
 
   if (userExists) {
     res.status(400);
     throw new Error("User already exists");
+  }
+  if (role === "student" && await Student.findOne({ studentId: studentId.trim() })) {
+    res.status(409);
+    throw new Error("Student ID already exists");
   }
 
   // Hash password
@@ -29,11 +47,19 @@ const registerUser = asyncHandler(async (req, res) => {
   // Create user
   const user = await User.create({
     name,
-    email,
+    email: normalizedEmail,
     password: hashedPassword,
     role,
     isRegistered: false,
   });
+  if (role === "student") {
+    try {
+      await Student.create({ userId: user._id, studentId: studentId.trim(), department: department.trim() });
+    } catch (error) {
+      await User.deleteOne({ _id: user._id });
+      throw error;
+    }
+  }
 
   if (user) {
     res.status(201).json({
@@ -41,7 +67,7 @@ const registerUser = asyncHandler(async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
-      token: generateToken(user._id),
+      isRegistered: user.isRegistered,
     });
   } else {
     res.status(400);
@@ -54,16 +80,25 @@ const registerUser = asyncHandler(async (req, res) => {
 // @access  Public
 const loginUser = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+  if (!email || !password) {
+    res.status(400);
+    throw new Error("Email and password are required");
+  }
 
   // Check for user email
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
 
   if (user && (await bcrypt.compare(password, user.password))) {
+    if (!user.isRegistered) {
+      res.status(403);
+      throw new Error("Your registration is pending admin approval");
+    }
     res.json({
       _id: user._id,
       name: user.name,
       email: user.email,
       role: user.role,
+      isRegistered: user.isRegistered,
       token: generateToken(user._id),
     });
   } else {
@@ -87,12 +122,12 @@ const generateToken = (id) => {
 };
 
 const getUserById = asyncHandler(async (req, res) => {
-  try {
-    const user = await User.findById(req.params.id);
-    res.json(user);
-  } catch (err) {
-    res.status(500).send("Server Error");
+  const user = await User.findById(req.params.id).select("-password");
+  if (!user) {
+    res.status(404);
+    throw new Error("User not found");
   }
+  res.json(user);
 });
 
 // logged in user, get appointments
@@ -103,7 +138,7 @@ const getUsers = asyncHandler(async (req, res) => {
     // Construct the query object with common conditions
     const query = {};
 
-    if (role != "") {
+    if (role && role !== "") {
       query.role = role;
     }
 
@@ -115,60 +150,78 @@ const getUsers = asyncHandler(async (req, res) => {
   }
 });
 
+const createAdminUser = asyncHandler(async (req, res) => {
+  const { name, email, password, role } = req.body;
+  if (!name || !email || !password || !["teacher", "student"].includes(role)) {
+    res.status(400);
+    throw new Error("Name, email, password, and a valid role are required");
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  if (name.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || password.length < 8) {
+    res.status(400);
+    throw new Error("Enter a valid name and email, and a password with at least 8 characters");
+  }
+  if (await User.findOne({ email: normalizedEmail })) {
+    res.status(409);
+    throw new Error("User already exists");
+  }
+  const user = await User.create({
+    name: name.trim(),
+    email: normalizedEmail,
+    password: await bcrypt.hash(password, 10),
+    role,
+    isRegistered: true,
+  });
+  res.status(201).json({ _id: user.id, name: user.name, email: user.email, role: user.role });
+});
+
 const editUserById = asyncHandler(async (req, res) => {
   const userId = req.params.id;
 
   const { name, email, isRegistered, role } = req.body;
 
-  let user;
-  try {
-    user = await User.findById(userId);
-  } catch (err) {
-    res.status(404).json({ error: "user not found to edit" });
+  if (!name?.trim() || !email?.trim() || !["admin", "teacher", "student"].includes(role) || typeof isRegistered !== "boolean") {
+    res.status(400);
+    throw new Error("Name, email, role, and registration status are required");
   }
-
-  try {
-    if (user) {
-      user.name = name;
-      user.email = email;
-      user.role = role;
-      user.isRegistered = isRegistered;
-
-      const editeduser = await user.save();
-      res.status(200).json(editeduser);
-    }
-  } catch (err) {
-    console.log("Server error", err);
+  const user = await User.findById(userId);
+  if (!user) {
+    res.status(404);
+    throw new Error("User not found");
   }
+  user.name = name.trim();
+  user.email = email.trim().toLowerCase();
+  user.role = role;
+  user.isRegistered = isRegistered;
+  const editeduser = await user.save();
+  res.status(200).json({ _id: editeduser._id, name: editeduser.name, email: editeduser.email, role: editeduser.role, isRegistered: editeduser.isRegistered });
 });
 
 const adminRegisterUser = asyncHandler(async (req, res) => {
   const { id } = req.body;
 
-  try {
-    const user = await User.findById(id);
-
-    if (!user) {
-      res.status(404).json({ error: "user not found to edit" });
-    }
-    user.isRegistered = true;
-
-    try {
-      const editeduser = await user.save();
-      res.status(200).json(editeduser);
-    } catch (err) {
-      console.log("Server error", err);
-    }
-  } catch (findError) {
-    console.error("Error while finding user:", findError);
-    res.status(500).json({ error: "Error while finding user" });
+  const user = await User.findById(id);
+  if (!user) {
+    res.status(404);
+    throw new Error("User not found");
   }
+  user.isRegistered = true;
+  const updatedUser = await user.save();
+  res.status(200).json({ _id: updatedUser._id, name: updatedUser.name, email: updatedUser.email, role: updatedUser.role, isRegistered: updatedUser.isRegistered });
 });
 
 const deleteUserById = asyncHandler(async (req, res) => {
-  User.findByIdAndRemove(req.params.id)
-    .then((user) => res.json({ mgs: "user removed aaaaa" + user }))
-    .catch((err) => res.status(404).json({ error: "user not found" + err }));
+  const user = await User.findByIdAndDelete(req.params.id);
+  if (!user) {
+    res.status(404);
+    throw new Error("User not found");
+  }
+  await Promise.all([
+    require("../model/Teacher").deleteOne({ userId: user._id }),
+    require("../model/Student").deleteOne({ userId: user._id }),
+    require("../model/Appointment").deleteMany({ $or: [{ studentUserId: user._id }, { teacherUserId: user._id }] }),
+  ]);
+  res.json({ message: "User removed" });
 });
 
 module.exports = {
@@ -180,4 +233,6 @@ module.exports = {
   editUserById,
   deleteUserById,
   adminRegisterUser,
+  createAdminUser,
 };
+

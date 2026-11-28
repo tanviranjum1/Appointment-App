@@ -1,6 +1,7 @@
 const Appointment = require("../model/Appointment");
 const Student = require("../model/Student");
 const Teacher = require("../model/Teacher");
+const User = require("../model/User");
 const asyncHandler = require("express-async-handler");
 
 // @route    GET api/students/searchTeacher
@@ -22,7 +23,7 @@ const searchTeacher = asyncHandler(async (req, res) => {
     } else if (department) {
       query["courses.department"] = { $regex: department, $options: "i" };
     }
-    const foundTeacher = await Teacher.find(query).populate("userId", "name");
+    const foundTeacher = await Teacher.find(query).populate("userId", "name email");
 
     if (!foundTeacher || foundTeacher.length === 0) {
       return res.status(400).json({ msg: "No such teacher" });
@@ -81,34 +82,27 @@ const getAppointmentsOfStudent = asyncHandler(async (req, res) => {
   }
 });
 
-// @route    PATCH api/students/updateTeacherAvailability/:av_id
-// @desc     Update availability booked to true.
-// @access   Private
-const updateTeacherAvailability = asyncHandler(async (req, res) => {
-  try {
-    let foundTeacher = await Teacher.findOne({ _id: req.body.teacherId });
-
-    if (!foundTeacher) {
-      res.status(401).json({ msg: "Bad Request" });
-    }
-
-    foundTeacher.availability = foundTeacher.availability.map((slot) => {
-      if (slot._id.toString() === req.params.av_id) {
-        slot.isBooked = true;
-      }
-      return slot;
-    });
-
-    await foundTeacher.save();
-    return res.status(200).json(foundTeacher);
-  } catch (err) {
-    console.error(err.message);
-    res.status(500).send("Server Error");
-  }
-});
-
 const createProfile = asyncHandler(async (req, res) => {
-  const { studentId, department, userId } = req.body;
+  const { studentId, department } = req.body;
+  const userId = req.user.role === "admin" ? req.body.userId : req.user.id;
+  if (!studentId?.trim() || !department?.trim() || !userId) {
+    res.status(400);
+    throw new Error("Student ID and department are required");
+  }
+  const user = await User.findById(userId);
+  if (!user || user.role !== "student") {
+    res.status(404);
+    throw new Error("Student user not found");
+  }
+  if (req.user.role !== "admin" && userId !== req.user.id) {
+    res.status(403);
+    throw new Error("Forbidden");
+  }
+  const existing = await Student.findOne({ $or: [{ userId }, { studentId: studentId.trim() }] });
+  if (existing) {
+    res.status(409);
+    throw new Error("Student profile or ID already exists");
+  }
 
   const createdStudentProfile = new Student({
     studentId,
@@ -120,15 +114,15 @@ const createProfile = asyncHandler(async (req, res) => {
     const student = await createdStudentProfile.save();
     res.status(201).json(student);
   } catch (err) {
-    console.error(err.message);
-    res.status(500).send("Server Error");
+    if (err.name === "ValidationError") res.status(400);
+    throw err;
   }
 });
 
 module.exports = {
   searchTeacher,
   getCoursesAndDepartments,
-  updateTeacherAvailability,
   createProfile,
   getAppointmentsOfStudent,
 };
+
