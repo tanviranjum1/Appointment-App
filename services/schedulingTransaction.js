@@ -5,7 +5,13 @@ class SchedulingError extends Error {
 }
 const reject = (status, message) => { throw new SchedulingError(status, message); };
 async function transaction(work) {
-  try { return await mongoose.connection.transaction(work); }
+  try {
+    // MongoDB driver 5 withTransaction returns the commit command result,
+    // not necessarily the callback value. Capture the successful attempt explicitly.
+    let value;
+    await mongoose.connection.transaction(async session => { value = await work(session); });
+    return value;
+  }
   catch (error) {
     if (error.code === 20 || error.codeName === "IllegalOperation")
       reject(503, "Scheduling requires a MongoDB replica set. Contact the administrator.");

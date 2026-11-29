@@ -44,6 +44,7 @@ const appointmentSchema = new Schema(
   }
 );
 
+appointmentSchema.index({ start: 1 });
 appointmentSchema.index({ studentUserId: 1, status: 1, start: 1 });
 appointmentSchema.index({ teacherUserId: 1, status: 1, start: 1 });
 

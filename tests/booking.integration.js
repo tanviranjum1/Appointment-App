@@ -34,7 +34,9 @@ test("concurrent booking, access controls, atomic reschedule and cancellation",a
   assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
   const winner=responses.find(r=>r.status===201).data;
   assert.equal(await Appointment.countDocuments({studentUserId:student._id}),1);
+  assert.match(String(winner._id),/^[a-f0-9]{24}$/,"booking API must return the persisted appointment ID");
   const storedWinner=await Appointment.findById(winner._id);
+  assert.ok(storedWinner,"booking response must refer to a persisted appointment");
   assert.equal(String(storedWinner.teacherUserId),String(winner.teacherUserId));
   const winningTeacher=String(storedWinner.teacherUserId)===String(t1._id)?t1:t2;
   const winningProfile=String(winningTeacher._id)===String(t1._id)?p1:p2;
@@ -83,4 +85,17 @@ test("meeting outcomes and shared notes are restricted to the assigned teacher",
   assert.equal((await req("PATCH","/appointments/"+a.id+"/notes",teacher,notes)).status,200);
   assert.equal((await req("GET","/appointments/"+a.id,student)).data.followUp,notes.followUp);
   assert.ok((await req("GET","/notifications",student)).data.items.some(n=>n.event==="Notes"));
+});
+
+test("reports are scoped to participants and omit confidential notes",async()=>{
+ const [student,other,teacher,admin]=await Promise.all([account("student",7),account("student",8),account("teacher",7),account("admin",7)]);
+ const start=new Date("2025-06-15T09:00:00Z"),end=new Date("2025-06-15T09:30:00Z");
+ await Appointment.create([{studentUserId:student._id,teacherUserId:teacher._id,courseTitle:"Math",agenda:"Sensitive",meetingSummary:"Private detail",start,end,status:"Completed"},{studentUserId:other._id,teacherUserId:teacher._id,courseTitle:"Math",agenda:"Other",start,end,status:"No-show"}]);
+ const path="/reports/appointments?from=2025-06-01T00:00:00Z&to=2025-07-01T00:00:00Z";
+ const own=await req("GET",path,student);assert.equal(own.status,200);assert.equal(own.data.totals.total,1);assert.equal(own.data.rows[0].agenda,undefined);assert.equal(own.data.rows[0].meetingSummary,undefined);
+ assert.equal((await req("GET",path+"&studentId="+other.id,student)).status,403);
+ const t=await req("GET",path,teacher);assert.equal(t.data.totals.total,2);assert.equal(t.data.attendanceRate,50);
+ assert.equal((await req("GET",path,admin)).data.totals.total,2);
+ assert.equal((await req("GET",path+"&status=Completed",admin)).data.totals.total,1);
+ assert.equal((await req("GET",path,null)).status,401);
 });
