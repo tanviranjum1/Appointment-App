@@ -29,5 +29,13 @@ jobs:
       - run: npm run test:integration
         env:
           TEST_MONGO_URI: mongodb://127.0.0.1:27017/campus_appointments_test?replicaSet=rs0&directConnection=true
+      - run: npm run seed:demo
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/campus_appointments_demo?replicaSet=rs0&directConnection=true
+          EMAIL_WORKER_ENABLED: "false"
+      - run: npm run seed:demo -- --reset
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/campus_appointments_demo?replicaSet=rs0&directConnection=true
+          EMAIL_WORKER_ENABLED: "false"
       - if: always()
         run: docker compose down -v
