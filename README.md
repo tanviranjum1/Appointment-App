@@ -36,3 +36,9 @@ Existing records are retained. Older appointments lack reservation IDs and full 
 - Confirmed meetings starting within 24 hours appear as live in-app reminders. This is not an email, push or background-delivery service.
 - Teachers can record shared meeting summaries and follow-up actions after marking an appointment completed. Students and administrators can view these notes; they are not private teacher notes. Teachers see past confirmed meetings awaiting an outcome.
 - Notification links open the appointment details directly. The inbox shows the latest 50 activity records.
+
+## Phase 5: reports
+- Reports are scoped to the signed-in teacher or student; administrators see all authorized institution records in this single-institution application.
+- Filter by scheduled date (inclusive local dates), status, teacher, student and course. Date ranges are limited to approximately one year and 5,000 records; larger results require a narrower range.
+- Completion and cancellation rates divide by all filtered appointments; attendance divides completed by completed plus no-show. A zero denominator displays a dash.
+- CSV exports every filtered record, uses UTC timestamps, and neutralizes spreadsheet formula injection. Print / PDF uses the browser print dialog; the detailed register prints only the currently visible page. Summary and grouping cover all filtered rows. Reports omit agendas and meeting notes.

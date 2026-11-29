@@ -1,0 +1,10 @@
+.report-print-only{display:none!important}
+@media print{
+ body{background:white!important}
+ header,footer,.report-controls{display:none!important}
+ main{padding:0!important;max-width:none!important}
+ .appointment-report .MuiCard-root{break-inside:avoid;box-shadow:none}
+ .appointment-report .MuiTableContainer-root{overflow:visible}
+ .appointment-report .MuiTableCell-root{padding:5px;font-size:10px}
+ .report-print-only{display:block!important}
+}

@@ -19,6 +19,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm --prefix CLIENT ci
+      - run: npm --prefix CLIENT test -- --watchAll=false --runInBand
+        env:
+          CI: "true"
       - run: npm --prefix CLIENT run build
         env:
           CI: "false"
