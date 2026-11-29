@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Stack, TextField, Typography, CircularProgress } from "@mui/material";
 import { api, errorMessage, dateLabel, timeLabel, dayKey, statusLabel } from "../api/appointmentApi";
 
@@ -53,10 +53,12 @@ function Calendar({ items, onSelect }) {
 
 export default function AppointmentWorkspace({ initialView="list", dashboard=false }) {
   const user=useSelector(s=>s.userLogin.userInfo);
+  const location=useLocation();
   const [items,setItems]=useState([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
-  const [notice,setNotice]=useState("");
+  const [notice,setNotice]=useState(location.state?.notice||"");
+  useEffect(()=>{if(location.state?.notice)setNotice(location.state.notice);},[location.state]);
   const [filter,setFilter]=useState("All");
   const [query,setQuery]=useState("");
   const [view,setView]=useState(initialView);

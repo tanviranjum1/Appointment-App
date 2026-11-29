@@ -17,6 +17,6 @@ router
   .route("/appointments")
   .get(protect, studentsControllers.getAppointmentsOfStudent);
 
-router.route("/createProfile").post(studentsControllers.createProfile);
+router.route("/createProfile").post(protect, (req, res) => res.status(410).json({ message: "Student profiles are created during registration" }));
 
 module.exports = router;

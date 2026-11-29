@@ -2,51 +2,29 @@ const jwt = require("jsonwebtoken");
 const bcrypt = require("bcryptjs");
 const asyncHandler = require("express-async-handler");
 const User = require("../model/User");
+const Student = require("../model/Student");
 
 // @desc    Register new user
 // @route   POST /api/users
 // @access  Public
 const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, role } = req.body;
-
-  if (!name || !email || !password || !["teacher", "student"].includes(role)) {
-    res.status(400);
-    throw new Error("Please add all fields");
+  const { name, email, password, role, studentId, department } = req.body;
+  if (typeof name !== "string" || !name.trim() || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || typeof password !== "string" || password.length < 8 || !["teacher","student"].includes(role))
+    return res.status(400).json({ message: "Enter a name, valid email, role and password of at least 8 characters" });
+  if (role === "student" && (typeof studentId !== "string" || !studentId.trim() || typeof department !== "string" || !department.trim()))
+    return res.status(400).json({ message: "Student ID and department are required" });
+  const normalized = email.trim().toLowerCase();
+  if (await User.exists({ email: normalized })) return res.status(409).json({ message: "User already exists" });
+  const user = await User.create({ name: name.trim(), email: normalized, password: await bcrypt.hash(password, 10), role, isRegistered: Boolean(req.user?.role === "admin") });
+  try {
+    if (role === "student") await Student.create({ userId: user._id, studentId: studentId.trim(), department: department.trim() });
+  } catch (error) {
+    if (!(await Student.exists({userId:user._id}))) await User.deleteOne({_id:user._id});
+    throw error;
   }
-
-  // Check if user exists
-  const userExists = await User.findOne({ email });
-
-  if (userExists) {
-    res.status(400);
-    throw new Error("User already exists");
-  }
-
-  // Hash password
-  const salt = await bcrypt.genSalt(10);
-  const hashedPassword = await bcrypt.hash(password, salt);
-
-  // Create user
-  const user = await User.create({
-    name,
-    email,
-    password: hashedPassword,
-    role,
-    isRegistered: false,
-  });
-
-  if (user) {
-    res.status(201).json({
-      _id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      token: generateToken(user._id),
-    });
-  } else {
-    res.status(400);
-    throw new Error("Invalid user data");
-  }
+  const data = { _id: user.id, name: user.name, email: user.email, role: user.role };
+  if (!req.user) data.token = generateToken(user._id);
+  res.status(201).json(data);
 });
 
 // @desc    Authenticate a user
@@ -56,7 +34,7 @@ const loginUser = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
   // Check for user email
-  const user = await User.findOne({ email });
+  const user = await User.findOne({ email: typeof email === "string" ? email.trim().toLowerCase() : "" });
 
   if (user && (await bcrypt.compare(password, user.password))) {
     res.json({

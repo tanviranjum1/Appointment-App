@@ -16,7 +16,7 @@ Teacher–student scheduling built with React, Material UI, Express and MongoDB.
 - Calendar: month/week views, day selection, status filters and appointment details. Dates are stored as UTC and displayed in the device time zone.
 
 ## Review before production
-Existing records are retained. Older appointments lack reservation IDs and full activity history; legacy booked slots are not automatically released. Review these records and reconcile them manually before rollout. The new slot claim is atomic on the teacher document, but appointment creation and release are separate MongoDB writes; crash recovery, cross-teacher concurrent student conflicts and integration tests remain important follow-ups. Existing account approval behavior is unchanged. Use a test database and do not enter real student information in a demo.
+Existing records are retained. Older appointments lack reservation IDs and full activity history; legacy booked slots are not automatically released. Review these records and reconcile them manually before rollout. The new slot claim is atomic on the teacher document, but appointment creation and release are separate MongoDB writes; crash recovery, cross-teacher concurrent student conflicts and integration tests remain important follow-ups. Existing public account approval behavior is unchanged (registration flags are not enforced on login). New student accounts collect their student ID and department during registration; admin-created accounts are marked registered. Use a test database and do not enter real student information in a demo.
 
 ## Manual acceptance checks
 - Student cannot read or modify another student's appointments; teacher cannot manage another teacher's appointments.

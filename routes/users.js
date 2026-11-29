@@ -18,6 +18,7 @@ router.route("/me").get(protect, getMe);
 
 const admin = (req, res, next) => req.user.role === "admin" ? next() : res.status(403).json({ message: "Administrator access required" });
 
+router.post("/admin-create", protect, admin, registerUser);
 router.route("/admin-registeruser").patch(protect, admin, adminRegisterUser);
 router.route("/list").post(protect, admin, getUsers);
 
