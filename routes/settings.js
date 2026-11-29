@@ -4,6 +4,9 @@ const InstitutionSettings=require("../model/InstitutionSettings");
 const {getSettings}=require("../services/institutionSettings");
 const {normalizeSettings}=require("../services/institutionPolicy");
 const router=express.Router();
+const EmailJob=require("../model/EmailJob");
+const {configured}=require("../services/emailPolicy");
+router.get("/email-status",protect,asyncHandler(async(req,res)=>{if(req.user.role!=="admin")return res.status(403).json({message:"Administrator access required"});const counts=await EmailJob.aggregate([{$group:{_id:"$status",count:{$sum:1}}}]);res.json({configured:configured(),counts:Object.fromEntries(counts.map(c=>[c._id,c.count]))});}));
 router.get("/",asyncHandler(async(req,res)=>res.json(await getSettings())));
 router.put("/",protect,asyncHandler(async(req,res)=>{
  if(req.user.role!=="admin")return res.status(403).json({message:"Administrator access required"});

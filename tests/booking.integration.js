@@ -6,6 +6,7 @@ const User=require("../model/User");
 const Teacher=require("../model/Teacher");
 const Appointment=require("../model/Appointment");
 const Notification=require("../model/Notification");
+const EmailJob=require("../model/EmailJob");
 process.env.JWT_SECRET="integration-only-secret-never-use-in-production";
 const app=require("../server");
 let server,base;
@@ -15,7 +16,7 @@ before(async()=>{
   await mongoose.connect(uri);
   if(!mongoose.connection.name.endsWith("_test"))throw new Error("Refusing to test on a non-test database");
   await mongoose.connection.dropDatabase();
-  await Promise.all([User.init(),Teacher.init(),Appointment.init(),Notification.init()]);
+  await Promise.all([User.init(),Teacher.init(),Appointment.init(),Notification.init(),EmailJob.init()]);
   await new Promise(resolve=>{server=app.listen(0,"127.0.0.1",resolve);});
   base="http://127.0.0.1:"+server.address().port+"/api";
 });
@@ -121,4 +122,21 @@ test("institution settings are admin-only and restrict booking and unapproved ac
  const booked=await book();assert.equal(booked.status,201,JSON.stringify(booked.data));assert.equal(booked.data.status,"Approved");
  assert.equal((await book()).status,409);
  await req("PUT","/settings",admin,defaults);
+});
+
+test("email reminder queue is deduplicated and skips stale appointments",async()=>{
+ const {defaults}=require("../services/institutionPolicy"),{queueReminders,deliverOne}=require("../services/emailQueue");
+ const student=await account("student",12),teacher=await account("teacher",12);
+ const start=new Date(Date.now()+1800000),end=new Date(+start+1800000);
+ const a=await Appointment.create({studentUserId:student._id,teacherUserId:teacher._id,courseTitle:"Math",agenda:"Private",start,end,status:"Approved"});
+ const settings={...defaults,emailNotifications:true,emailReminderMinutes:60};
+ await queueReminders(settings);await queueReminders(settings);
+ assert.equal(await EmailJob.countDocuments({appointmentId:a._id}),2);
+ const old={EMAIL_FROM:process.env.EMAIL_FROM,APP_PUBLIC_URL:process.env.APP_PUBLIC_URL};process.env.EMAIL_FROM="sender@example.test";process.env.APP_PUBLIC_URL="https://example.test/";
+ try{
+  let sent=0;await deliverOne(settings,async(payload,key)=>{assert.ok(key.startsWith("reminder/"));assert.doesNotMatch(payload.text,/Private/);sent++;return "test-provider-id";});
+  assert.equal(sent,1);await Appointment.updateOne({_id:a._id},{$set:{status:"Cancelled"}});
+  await deliverOne(settings,async()=>{throw new Error("must not send");});
+  assert.equal(await EmailJob.countDocuments({appointmentId:a._id,status:"sent"}),1);assert.equal(await EmailJob.countDocuments({appointmentId:a._id,status:"skipped"}),1);
+ }finally{for(const [key,value] of Object.entries(old)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });

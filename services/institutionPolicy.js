@@ -1,4 +1,4 @@
-const defaults={name:"Campus Appointments",contactEmail:"",logoUrl:"",timeZone:"Asia/Dhaka",enforceOfficeHours:false,workingDays:[0,1,2,3,4,5,6],officeStart:"09:00",officeEnd:"17:00",holidays:[],defaultDuration:30,maxAdvanceDays:0,minNoticeMinutes:0,cancelNoticeMinutes:0,maxActiveBookings:0,requireTeacherApproval:true,requireAccountApproval:false};
+const defaults={name:"Campus Appointments",contactEmail:"",logoUrl:"",timeZone:"Asia/Dhaka",enforceOfficeHours:false,workingDays:[0,1,2,3,4,5,6],officeStart:"09:00",officeEnd:"17:00",holidays:[],defaultDuration:30,maxAdvanceDays:0,minNoticeMinutes:0,cancelNoticeMinutes:0,maxActiveBookings:0,requireTeacherApproval:true,requireAccountApproval:false,emailNotifications:false,emailReminderMinutes:0};
 const time=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
 function validDate(value){return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(+new Date(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;}
 function normalizeSettings(input){
@@ -8,13 +8,13 @@ function normalizeSettings(input){
   if(!s.name||s.name.length>120||s.contactEmail.length>254||s.contactEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.contactEmail))throw Error("Enter a valid institution name and email");
   if(s.logoUrl){let url;try{url=new URL(s.logoUrl);}catch{throw Error("Logo must use a valid HTTPS URL");}if(url.protocol!=="https:"||url.username||url.password||s.logoUrl.length>1000)throw Error("Logo must use a valid HTTPS URL");}
   try{new Intl.DateTimeFormat("en",{timeZone:s.timeZone});}catch{throw Error("Enter a valid IANA time zone, e.g. Asia/Dhaka");}
-  for(const k of ["enforceOfficeHours","requireTeacherApproval","requireAccountApproval"])if(typeof s[k]!=="boolean")throw Error("Invalid switch value");
+  for(const k of ["enforceOfficeHours","requireTeacherApproval","requireAccountApproval","emailNotifications"])if(typeof s[k]!=="boolean")throw Error("Invalid switch value");
   if(!Array.isArray(s.workingDays)||!s.workingDays.length||s.workingDays.some(d=>!Number.isInteger(d)||d<0||d>6))throw Error("Select at least one working day");
   s.workingDays=[...new Set(s.workingDays)].sort();
   if(!time.test(s.officeStart)||!time.test(s.officeEnd)||s.officeStart>=s.officeEnd)throw Error("Office hours must have a valid start and later end");
   if(!Array.isArray(s.holidays)||s.holidays.length>366||s.holidays.some(d=>!validDate(d)))throw Error("Enter valid holiday dates (maximum 366)");
   s.holidays=[...new Set(s.holidays)].sort();
-  for(const [k,min,max] of [["defaultDuration",5,480],["maxAdvanceDays",0,365],["minNoticeMinutes",0,10080],["cancelNoticeMinutes",0,10080],["maxActiveBookings",0,100]])if(!Number.isInteger(s[k])||s[k]<min||s[k]>max)throw Error("Invalid "+k+" (range "+min+"–"+max+")");
+  for(const [k,min,max] of [["defaultDuration",5,480],["maxAdvanceDays",0,365],["minNoticeMinutes",0,10080],["cancelNoticeMinutes",0,10080],["maxActiveBookings",0,100],["emailReminderMinutes",0,1440]])if(!Number.isInteger(s[k])||s[k]<min||s[k]>max)throw Error("Invalid "+k+" (range "+min+"–"+max+")");
   return s;
 }
 function localParts(date,zone){

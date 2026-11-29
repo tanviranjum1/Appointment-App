@@ -55,5 +55,5 @@ app.get("/", async function (req, res) {
 
 app.use(notFound, errorHandler);
 
-if (require.main === module) connectDB().then(async () => { await require("./model/Notification").init(); app.listen(port, () => console.log(`Now listening on port ${port}`)); }).catch(error=>{console.error("Startup failed",error.message);process.exitCode=1;});
+if (require.main === module) connectDB().then(async () => { await Promise.all([require("./model/Notification").init(),require("./model/EmailJob").init()]); require("./services/emailQueue").startEmailWorker(); app.listen(port, () => console.log(`Now listening on port ${port}`)); }).catch(error=>{console.error("Startup failed",error.message);process.exitCode=1;});
 module.exports = app;
