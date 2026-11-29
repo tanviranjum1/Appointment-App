@@ -3,6 +3,8 @@ const asyncHandler = require("express-async-handler");
 const Appointment = require("../model/Appointment.js");
 const {transaction,lockUser,reject}=require("../services/schedulingTransaction");
 const {normalizeSlots}=require("../services/availabilityPolicy");
+const {getSettings}=require("../services/institutionSettings");
+const {slotViolation}=require("../services/institutionPolicy");
 async function profileForWrite(userId,session){
   await lockUser(userId,"teacher",session);
   let teacher=await Teacher.findOne({userId}).session(session);
@@ -58,6 +60,7 @@ const addAvailability = asyncHandler(async (req,res)=>{
   try {slots=normalizeSlots(req.body.slots || [req.body]);} catch(e){return res.status(400).json({message:e.message});}
   const updated=await transaction(async session=>{
     const teacher=await profileForWrite(req.user._id,session);
+    const settings=await getSettings(session);for(const slot of slots){const reason=slotViolation(slot.from,slot.to,settings,new Date(),false);if(reason)reject(409,reason);}
     const result=await Teacher.findOneAndUpdate({_id:teacher._id,$and:slots.map(s=>({availability:{$not:{$elemMatch:{from:{$lt:s.to},to:{$gt:s.from}}}}}))},
       {$push:{availability:{$each:slots}}},{session,new:true,runValidators:true});
     if(!result) reject(409,"At least one slot overlaps existing availability. No slots were published.");

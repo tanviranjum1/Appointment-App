@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const asyncHandler = require("express-async-handler");
 const User = require("../model/User");
+const {getSettings}=require("../services/institutionSettings");
 
 const protect = asyncHandler(async (req, res, next) => {
   let token;
@@ -20,12 +21,14 @@ const protect = asyncHandler(async (req, res, next) => {
       req.user = await User.findById(decoded.id).select("-password");
 
       if (!req.user) { res.status(401); throw new Error("Not authorized"); }
-      return next();
+
     } catch (error) {
 
       res.status(401);
       throw new Error("Not authorized");
     }
+    if(req.user.role!=="admin"&&!req.user.isRegistered&&(await getSettings()).requireAccountApproval)return res.status(403).json({message:"Your account is awaiting administrator approval",code:"ACCOUNT_PENDING"});
+    return next();
   }
 
   if (!token) {

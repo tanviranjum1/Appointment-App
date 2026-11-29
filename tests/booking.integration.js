@@ -99,3 +99,26 @@ test("reports are scoped to participants and omit confidential notes",async()=>{
  assert.equal((await req("GET",path+"&status=Completed",admin)).data.totals.total,1);
  assert.equal((await req("GET",path,null)).status,401);
 });
+
+test("institution settings are admin-only and restrict booking and unapproved accounts",async()=>{
+ const {defaults,localParts}=require("../services/institutionPolicy");
+ const [admin,teacher,student]=await Promise.all([account("admin",10),account("teacher",10),account("student",10)]);
+ const start=new Date(Date.now()+86400000),end=new Date(+start+1800000);
+ const p=await Teacher.create({userId:teacher._id,courses:[{courseTitle:"Math",department:"Science"}],availability:[{from:start,to:end}]});
+ const policy={...defaults,holidays:[localParts(start,defaults.timeZone).date],requireAccountApproval:true};
+ assert.equal((await req("PUT","/settings",teacher,policy)).status,403);
+ assert.equal((await req("PUT","/settings",admin,policy)).status,200);
+ const book=()=>req("POST","/appointments",student,{teacherUserId:teacher.id,slotId:p.availability[0].id,courseTitle:"Math",agenda:"Test"});
+ assert.equal((await book()).status,409);
+ const signup=await req("POST","/users",null,{name:"New teacher",email:"pending@example.test",password:"testpassword",role:"teacher"});
+ assert.equal(signup.status,201);assert.equal(signup.data.pendingApproval,true);assert.equal(signup.data.token,undefined);
+ assert.equal((await req("POST","/users/login",null,{email:"pending@example.test",password:"testpassword"})).status,403);
+ const pending=await User.findById(signup.data._id);
+ assert.equal((await req("GET","/appointments",pending)).status,403);
+ assert.equal((await req("PATCH","/users/admin-registeruser",admin,{id:pending.id})).status,200);
+ assert.equal((await req("POST","/users/login",null,{email:"pending@example.test",password:"testpassword"})).status,200);
+ await req("PUT","/settings",admin,{...defaults,requireTeacherApproval:false,maxActiveBookings:1});
+ const booked=await book();assert.equal(booked.status,201,JSON.stringify(booked.data));assert.equal(booked.data.status,"Approved");
+ assert.equal((await book()).status,409);
+ await req("PUT","/settings",admin,defaults);
+});

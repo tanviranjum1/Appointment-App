@@ -1,6 +1,8 @@
 const Appointment = require("../model/Appointment");
 const Student = require("../model/Student");
 const Teacher = require("../model/Teacher");
+const {getSettings}=require("../services/institutionSettings");
+const {slotViolation}=require("../services/institutionPolicy");
 const asyncHandler = require("express-async-handler");
 
 // @route    GET api/students/searchTeacher
@@ -22,13 +24,14 @@ const searchTeacher = asyncHandler(async (req, res) => {
     } else if (department) {
       query["courses.department"] = { $regex: department, $options: "i" };
     }
-    const foundTeacher = await Teacher.find(query).populate("userId", "name");
+    const settings=await getSettings();
+    const foundTeacher = await Teacher.find(query).populate({path:"userId",select:"name",match:{role:"teacher",...(settings.requireAccountApproval?{isRegistered:true}:{})}});
 
     if (!foundTeacher || foundTeacher.length === 0) {
       return res.json([]);
     }
 
-    return res.status(200).json(foundTeacher.filter(t => t.userId).map(t => ({ _id: t._id, userId: t.userId, courses: t.courses, availability: t.availability.filter(s => !s.isBooked && s.from > new Date()).map(s => ({ _id: s._id, from: s.from, to: s.to, isBooked: false })) })));
+    return res.status(200).json(foundTeacher.filter(t => t.userId).map(t => ({ _id: t._id, userId: t.userId, courses: t.courses, availability: t.availability.filter(s => !s.isBooked && !slotViolation(s.from,s.to,settings)).map(s => ({ _id: s._id, from: s.from, to: s.to, isBooked: false })) })));
   } catch (error) {
     console.error(error);
     return res.status(500).json({ msg: "Server error" + req.body });

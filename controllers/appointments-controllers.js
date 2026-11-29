@@ -6,6 +6,8 @@ const asyncHandler = require("express-async-handler");
 const { ACTIVE, transitionAllowed, validSlot } = require("../services/appointmentPolicy");
 const { transaction, lockUser, reject } = require("../services/schedulingTransaction");
 const {notify}=require("../services/notifications");
+const {getSettings}=require("../services/institutionSettings");
+const {slotViolation,cancellationViolation}=require("../services/institutionPolicy");
 
 const validId = id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
 const scope = user => user.role === "admin" ? {} : user.role === "teacher"
@@ -24,12 +26,14 @@ const getAppointmentById = asyncHandler(async (req, res) => {
   const item = await findOwned(req);
   res.json(await item.populate(["teacherUserId", "studentUserId"].map(path => ({path, select:"name"}))));
 });
-async function teacherSlot(teacherUserId, slotId, courseTitle, session) {
+async function teacherSlot(teacherUserId, slotId, courseTitle, session, settings) {
   await lockUser(teacherUserId, "teacher", session);
+  if(settings.requireAccountApproval && !(await User.exists({_id:teacherUserId,isRegistered:true}).session(session))) reject(403,"Teacher account is not approved");
   const teacher = await Teacher.findOne({ userId: teacherUserId }).session(session);
   const slot = teacher && teacher.availability.id(slotId);
   if (!slot || !teacher.courses.some(c => c.courseTitle === courseTitle)) reject(404, "Slot or course not found");
   if (!validSlot(slot.from, slot.to) || slot.isBooked) reject(409, "This slot is no longer available");
+  const violation=slotViolation(slot.from,slot.to,settings);if(violation)reject(409,violation);
   return {teacher, slot};
 }
 async function claimSlot(teacher, slot, studentId, reservationId, session, excludedId) {
@@ -64,13 +68,17 @@ const createAppointment = asyncHandler(async (req, res) => {
     reject(400, "Choose a teacher, slot, course and an agenda (1–1000 characters)");
   const item = await transaction(async session => {
     await lockUser(req.user._id, "student", session);
-    const {teacher,slot} = await teacherSlot(teacherUserId, slotId, courseTitle, session);
+    const settings=await getSettings(session);
+    if(settings.requireAccountApproval&&!(await User.exists({_id:req.user._id,isRegistered:true}).session(session)))reject(403,"Account approval required");
+    if(settings.maxActiveBookings&&await Appointment.countDocuments({studentUserId:req.user._id,status:{$in:ACTIVE},end:{$gt:new Date()}}).session(session)>=settings.maxActiveBookings)reject(409,"Active appointment limit reached");
+    const {teacher,slot} = await teacherSlot(teacherUserId, slotId, courseTitle, session,settings);
+    const status=settings.requireTeacherApproval?"Submitted":"Approved";
     const id = new mongoose.Types.ObjectId();
     await claimSlot(teacher, slot, req.user._id, id, session);
     const [created] = await Appointment.create([{ _id:id, slotId, studentUserId:req.user._id, teacherUserId,
-      agenda:agenda.trim(), courseTitle, start:slot.from, end:slot.to, status:"Submitted",
-      history:[{status:"Submitted",at:new Date(),by:req.user._id,action:"Requested"}] }], {session});
-    await notify(created,req.user._id,"Requested",session);
+      agenda:agenda.trim(), courseTitle, start:slot.from, end:slot.to, status,
+      history:[{status,at:new Date(),by:req.user._id,action:"Requested"}] }], {session});
+    await notify(created,req.user._id,status==="Approved"?"AutoApproved":"Requested",session);
     return created;
   });
   res.status(201).json(item);
@@ -80,6 +88,7 @@ const updateAppointmentById = asyncHandler(async (req, res) => {
   const updated = await transaction(async session => {
     const item = await findOwned(req, session);
     if (!transitionAllowed(req.user.role,item.status,status,item.start,item.end)) reject(409,"This status change is not allowed");
+    if(req.user.role==="student"&&status==="Cancelled"){const reason=cancellationViolation(item.start,await getSettings(session));if(reason)reject(409,reason);}
     if (["Rejected","Cancelled"].includes(status)) await releaseSlot(item,session);
     item.status = status;
     item.history.push({status,at:new Date(),by:req.user._id});
@@ -95,10 +104,12 @@ function canReschedule(item, user) {
 const getRescheduleSlots = asyncHandler(async (req,res) => {
   const item=await findOwned(req);
   if(!canReschedule(item,req.user)) reject(409,"Only future active appointments with a linked slot can be rescheduled");
+  const settings=await getSettings();
+  const notice=cancellationViolation(item.start,settings);if(notice)reject(409,notice);
   const teacher=await Teacher.findOne({userId:item.teacherUserId});
   if(!teacher || !teacher.courses.some(c=>c.courseTitle===item.courseTitle)) return res.json([]);
   const conflicts=await Appointment.find({_id:{$ne:item._id},status:{$in:ACTIVE},end:{$gt:new Date()},$or:[{studentUserId:item.studentUserId},{teacherUserId:item.teacherUserId}]}).select("start end").lean();
-  const slots=teacher.availability.filter(s=>!s.isBooked && validSlot(s.from,s.to) &&
+  const slots=teacher.availability.filter(s=>!s.isBooked && !slotViolation(s.from,s.to,settings) &&
     !conflicts.some(a=>a.start<s.to && a.end>s.from) &&
     !teacher.availability.some(other=>other.isBooked && String(other._id)!==String(item.slotId) && other.from<s.to && other.to>s.from));
   res.json(slots.map(s=>({_id:s._id,from:s.from,to:s.to})).sort((a,b)=>a.from-b.from));
@@ -111,15 +122,17 @@ const rescheduleAppointment = asyncHandler(async (req,res) => {
     const item=await findOwned(req,session);
     if(!canReschedule(item,req.user)) reject(409,"This appointment cannot be rescheduled");
     if(String(item.slotId)===req.body.slotId) reject(400,"Choose a different slot");
-    const {teacher,slot}=await teacherSlot(String(item.teacherUserId),req.body.slotId,item.courseTitle,session);
+    const settings=await getSettings(session);
+    const notice=cancellationViolation(item.start,settings);if(notice)reject(409,notice);
+    const {teacher,slot}=await teacherSlot(String(item.teacherUserId),req.body.slotId,item.courseTitle,session,settings);
     const previousStart=item.start, previousEnd=item.end;
     // Release and claim are one transaction: a failed claim restores the original reservation.
     await releaseSlot(item,session);
     await claimSlot(teacher,slot,item.studentUserId,item._id,session,item._id);
-    item.slotId=slot._id;item.start=slot.from;item.end=slot.to;item.status="Submitted";
-    item.history.push({status:"Submitted",action:"Rescheduled",at:new Date(),by:req.user._id,previousStart,previousEnd,newStart:slot.from,newEnd:slot.to});
+    item.slotId=slot._id;item.start=slot.from;item.end=slot.to;item.status=settings.requireTeacherApproval?"Submitted":"Approved";
+    item.history.push({status:item.status,action:"Rescheduled",at:new Date(),by:req.user._id,previousStart,previousEnd,newStart:slot.from,newEnd:slot.to});
     await item.save({session});
-    await notify(item,req.user._id,"Rescheduled",session);
+    await notify(item,req.user._id,item.status==="Approved"?"AutoRescheduled":"Rescheduled",session);
     return item;
   });
   res.json(updated);

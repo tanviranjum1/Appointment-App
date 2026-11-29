@@ -3,6 +3,8 @@ const bcrypt = require("bcryptjs");
 const asyncHandler = require("express-async-handler");
 const User = require("../model/User");
 const Student = require("../model/Student");
+const Appointment=require("../model/Appointment");
+const {getSettings}=require("../services/institutionSettings");
 
 // @desc    Register new user
 // @route   POST /api/users
@@ -23,7 +25,7 @@ const registerUser = asyncHandler(async (req, res) => {
     throw error;
   }
   const data = { _id: user.id, name: user.name, email: user.email, role: user.role };
-  if (!req.user) data.token = generateToken(user._id);
+  if (!req.user) { if((await getSettings()).requireAccountApproval)data.pendingApproval=true;else data.token=generateToken(user._id); }
   res.status(201).json(data);
 });
 
@@ -36,7 +38,8 @@ const loginUser = asyncHandler(async (req, res) => {
   // Check for user email
   const user = await User.findOne({ email: typeof email === "string" ? email.trim().toLowerCase() : "" });
 
-  if (user && (await bcrypt.compare(password, user.password))) {
+  if (user && typeof password==="string" && (await bcrypt.compare(password, user.password))) {
+    if(user.role!=="admin"&&!user.isRegistered&&(await getSettings()).requireAccountApproval)return res.status(403).json({message:"Your account is awaiting administrator approval",code:"ACCOUNT_PENDING"});
     res.json({
       _id: user._id,
       name: user.name,
@@ -81,7 +84,7 @@ const getUsers = asyncHandler(async (req, res) => {
     // Construct the query object with common conditions
     const query = {};
 
-    if (role != "") {
+    if (["admin","teacher","student"].includes(role)) {
       query.role = role;
     }
 
@@ -93,62 +96,26 @@ const getUsers = asyncHandler(async (req, res) => {
   }
 });
 
-const editUserById = asyncHandler(async (req, res) => {
-  const userId = req.params.id;
-
-  const { name, email, isRegistered, role } = req.body;
-
-  let user;
-  try {
-    user = await User.findById(userId);
-  } catch (err) {
-    res.status(404).json({ error: "user not found to edit" });
-  }
-
-  try {
-    if (user) {
-      user.name = name;
-      user.email = email;
-      user.role = role;
-      user.isRegistered = isRegistered;
-
-      const editeduser = await user.save();
-      res.status(200).json({ _id: editeduser._id, name: editeduser.name, email: editeduser.email, role: editeduser.role, isRegistered: editeduser.isRegistered });
-    }
-  } catch (err) {
-    console.log("Server error", err);
-  }
+const editUserById=asyncHandler(async(req,res)=>{
+ const {name,email,isRegistered,role}=req.body;
+ if(typeof name!=="string"||!name.trim()||typeof email!=="string"||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||typeof isRegistered!=="boolean")return res.status(400).json({message:"Invalid user details"});
+ const user=await User.findById(req.params.id);
+ if(!user)return res.status(404).json({message:"User not found"});
+ if(user.role==="admin"||role!==user.role)return res.status(403).json({message:"Administrator accounts and existing roles cannot be changed here"});
+ user.name=name.trim();user.email=email.trim().toLowerCase();user.isRegistered=isRegistered;
+ await user.save();
+ res.json({_id:user._id,name:user.name,email:user.email,role:user.role,isRegistered:user.isRegistered});
 });
-
-const adminRegisterUser = asyncHandler(async (req, res) => {
-  const { id } = req.body;
-
-  try {
-    const user = await User.findById(id);
-
-    if (!user) {
-      res.status(404).json({ error: "user not found to edit" });
-    }
-    user.isRegistered = true;
-
-    try {
-      const editeduser = await user.save();
-      res.status(200).json({ _id: editeduser._id, isRegistered: editeduser.isRegistered });
-    } catch (err) {
-      console.log("Server error", err);
-    }
-  } catch (findError) {
-    console.error("Error while finding user:", findError);
-    res.status(500).json({ error: "Error while finding user" });
-  }
+const adminRegisterUser=asyncHandler(async(req,res)=>{
+ const user=await User.findOneAndUpdate({_id:req.body.id,role:{$in:["teacher","student"]}},{$set:{isRegistered:true}},{new:true}).select("-password");
+ if(!user)return res.status(404).json({message:"User not found"});
+ res.json(user);
 });
-
-const deleteUserById = asyncHandler(async (req, res) => {
-  User.findByIdAndRemove(req.params.id)
-    .then((user) => res.json({ mgs: "user removed aaaaa" + user }))
-    .catch((err) => res.status(404).json({ error: "user not found" + err }));
+const deleteUserById=asyncHandler(async(req,res)=>{
+ const user=await User.findById(req.params.id);
+ if(!user)return res.status(404).json({message:"User not found"});
+ return res.status(405).json({message:"User deletion is disabled to preserve appointment history. Change account approval instead."});
 });
-
 module.exports = {
   registerUser,
   loginUser,

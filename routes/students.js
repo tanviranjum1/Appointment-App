@@ -3,6 +3,7 @@ const router = express.Router();
 const studentsControllers = require("../controllers/students-controllers.js");
 const protect = require("../middlewares/authMiddleware");
 
+router.use(protect);
 router.route("/searchTeacher").post(studentsControllers.searchTeacher);
 
 router
