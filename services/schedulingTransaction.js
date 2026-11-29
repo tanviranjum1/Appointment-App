@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const {currentConnection}=require("./tenantContext");
 const User = require("../model/User");
 class SchedulingError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -9,7 +9,7 @@ async function transaction(work) {
     // MongoDB driver 5 withTransaction returns the commit command result,
     // not necessarily the callback value. Capture the successful attempt explicitly.
     let value;
-    await mongoose.connection.transaction(async session => { value = await work(session); });
+    await currentConnection().transaction(async session => { value = await work(session); });
     return value;
   }
   catch (error) {

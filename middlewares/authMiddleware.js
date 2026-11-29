@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const asyncHandler = require("express-async-handler");
 const User = require("../model/User");
+const {currentTenant}=require("../services/tenantContext");
 const {getSettings}=require("../services/institutionSettings");
 
 const protect = asyncHandler(async (req, res, next) => {
@@ -16,6 +17,7 @@ const protect = asyncHandler(async (req, res, next) => {
 
       // Verify token
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if((decoded.institution||"default")!==currentTenant().slug)throw new Error("Wrong institution");
 
       // Get user from the token
       req.user = await User.findById(decoded.id).select("-password");

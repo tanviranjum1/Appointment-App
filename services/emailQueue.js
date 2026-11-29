@@ -1,4 +1,6 @@
 const crypto=require("node:crypto");
+const {currentTenant}=require("./tenantContext");
+const {runActiveTenants}=require("./tenantRegistry");
 const EmailJob=require("../model/EmailJob");
 const User=require("../model/User");
 const Appointment=require("../model/Appointment");
@@ -54,7 +56,7 @@ async function deliverOne(settings,send=sendResend,now=new Date()){
  return true;
 }
 async function sendResend(payload,key){
- const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":key},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
+ const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json","Idempotency-Key":crypto.createHash("sha256").update(currentTenant().slug+"/"+key).digest("hex")},body:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});
  if(!response.ok){const error=new Error("Email provider rejected request");error.safeCode="http_"+response.status;error.permanent=response.status>=400&&response.status<500&&![408,409,429].includes(response.status);throw error;}
  const result=await response.json();if(!result.id)throw Error("Invalid provider response");return result.id;
 }
@@ -68,7 +70,7 @@ async function runTick(){
 function startEmailWorker(){
  if(!configured())return;
  let busy=false;
- const tick=async()=>{if(busy)return;busy=true;try{await runTick();}catch{console.error("Appointment email worker tick failed");}finally{busy=false;}};
+ const tick=async()=>{if(busy)return;busy=true;try{await runActiveTenants(runTick);}catch{console.error("Appointment email worker tick failed");}finally{busy=false;}};
  tick();const timer=setInterval(tick,60000);timer.unref();return timer;
 }
 module.exports={enqueue,enqueueEvent,queueReminders,deliverOne,runTick,startEmailWorker};

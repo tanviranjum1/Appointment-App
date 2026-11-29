@@ -10,4 +10,4 @@ const schema=new mongoose.Schema({
 },{timestamps:true});
 schema.index({recipient:1,readAt:1,createdAt:-1});
 schema.index({recipient:1,createdAt:-1});
-module.exports=mongoose.model("Notification",schema);
+module.exports = require("../services/tenantContext").tenantModel("Notification",schema);

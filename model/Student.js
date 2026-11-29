@@ -21,4 +21,4 @@ const studentSchema = mongoose.Schema(
   }
 );
 
-module.exports = mongoose.model("Student", studentSchema);
+module.exports = require("../services/tenantContext").tenantModel("Student", studentSchema);

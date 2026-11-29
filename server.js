@@ -30,7 +30,7 @@ app.use((req, res, next) => {
 
   res.setHeader(
     "Access-Control-Allow-Headers",
-    "Origin, X-Requested-With, Content-Type, Accept, Authorization"
+    "Origin, X-Requested-With, Content-Type, Accept, Authorization, X-Institution-Slug"
   );
   res.setHeader(
     "Access-Control-Allow-Methods",
@@ -41,6 +41,8 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use("/api/platform", require("./routes/platform"));
+app.use("/api", require("./services/tenantRegistry").resolveTenant);
 app.use("/api/settings", require("./routes/settings"));
 app.use("/api/reports", require("./routes/reports"));
 app.use("/api/notifications", require("./routes/notifications"));
@@ -55,5 +57,5 @@ app.get("/", async function (req, res) {
 
 app.use(notFound, errorHandler);
 
-if (require.main === module) connectDB().then(async () => { await Promise.all([require("./model/Notification").init(),require("./model/EmailJob").init()]); require("./services/emailQueue").startEmailWorker(); app.listen(port, () => console.log(`Now listening on port ${port}`)); }).catch(error=>{console.error("Startup failed",error.message);process.exitCode=1;});
+if (require.main === module) connectDB().then(async () => { await Promise.all([require("./services/tenantContext").initialize(),require("./model/Tenant").init()]); require("./services/emailQueue").startEmailWorker(); app.listen(port, () => console.log(`Now listening on port ${port}`)); }).catch(error=>{console.error("Startup failed",error.message);process.exitCode=1;});
 module.exports = app;

@@ -6,4 +6,4 @@ const schema=new mongoose.Schema({
  payload:{type:mongoose.Schema.Types.Mixed,select:false},lastError:String
 },{timestamps:true});
 schema.index({status:1,nextAttempt:1});schema.index({expiresAt:1},{expireAfterSeconds:604800});
-module.exports=mongoose.model("EmailJob",schema);
+module.exports = require("../services/tenantContext").tenantModel("EmailJob",schema);

@@ -27,4 +27,4 @@ const teacherSchema = mongoose.Schema(
   }
 );
 
-module.exports = mongoose.model("Teacher", teacherSchema);
+module.exports = require("../services/tenantContext").tenantModel("Teacher", teacherSchema);
