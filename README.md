@@ -1,62 +1,139 @@
 # Campus Appointments
 
-Teacher–student scheduling built with React, Material UI, Express and MongoDB.
+A responsive teacher–student appointment management application for schools, colleges and universities. The same application supports multiple institutions, with a separate MongoDB database for each named institution.
 
-## Run locally (Windows/macOS/Linux)
-1. Install Node.js (20+) and Docker Desktop. Run docker compose up -d --wait to start the local MongoDB replica set. Alternatively use a managed MongoDB replica set. Standalone MongoDB does not support the scheduling transactions.
-2. Copy .env.example to .env, and CLIENT/.env.example to CLIENT/.env. Replace the JWT secret.
-3. From the repository root run npm ci, then npm --prefix CLIENT ci.
-4. Run npm run dev. Open http://localhost:3001.
-5. Run npm test for the appointment policy tests; npm --prefix CLIENT run build for the frontend build.
+**Development status:** All eight initial feature phases are implemented. This is a functional development release, not a production-certified service. The last pre-cleanup SaaS commit passed GitHub Actions (backend unit tests, frontend tests/build and MongoDB integration tests). Check [Actions](https://github.com/tanviranjum1/Appointment-App/actions) for the current commit before merging or deploying.
 
-## Workflow
-- Teacher: publish courses and non-overlapping availability, including batches of up to 12 weekly occurrences; review, approve, reject, cancel, complete or mark no-show.
-- Student: search teachers by name/course/department/date, choose a slot, submit an agenda, track, cancel or reschedule future active appointments. Rescheduling preserves the appointment ID and returns the request to pending for teacher approval.
-- Administrator: read all appointments and manage users. Admin accounts must be provisioned securely; public registration accepts only teacher or student.
-- Calendar: month/week views, day selection, status filters and appointment details. Dates are stored as UTC and displayed in the device time zone.
+## Documentation
 
-## Review before production
-Existing records are retained. Older appointments lack reservation IDs and full activity history; legacy booked slots are not automatically released. Review these records and reconcile them manually before rollout. New bookings, cancellations, rejections and rescheduling use MongoDB transactions. A student-document write serializes simultaneous bookings across teachers. Existing legacy records lacking linked slots still require manual reconciliation. Back up existing databases before switching to replica-set configuration; the Docker volume is a new local database, not a migration. Account approval can now be enforced through institution settings; it is off by default to preserve existing account access. Review and approve existing users before enabling. New student accounts collect their student ID and department during registration; admin-created accounts are marked registered. Use a test database and do not enter real student information in a demo.
+- [User manual](docs/USER_MANUAL.md): platform operator, administrator, teacher and student workflows.
+- [Demo data and acceptance testing](docs/TEST_DATA.md): demo credentials, fixtures, reset instructions and role-by-role expected results.
+- [Operations and limitations](docs/OPERATIONS.md): environment, email, database safety, deployment and production checklist.
+- [Development instructions](AGENTS.md): contribution and verification rules.
 
-## Manual acceptance checks
-- Student cannot read or modify another student's appointments; teacher cannot manage another teacher's appointments.
-- Concurrent requests for the same teacher slot: one succeeds; the other receives a conflict.
-- Rejection or cancellation releases a newly reserved slot; completed and no-show records remain in history.
-- Overlapping and past availability is refused; a reserved slot cannot be removed.
-- Calendar and list agree on dates/statuses; filter, refresh and direct route navigation work on desktop and mobile.
-- Test student registration, administrator user management and course management before production.
+## Implemented features
 
-## Phase 2 verification
-- Publish 1–12 weekly slots in one batch; verify an overlapping date rejects the entire batch.
-- Reschedule a future pending or approved appointment from the details dialog; verify the original reservation is released and the new request is pending. A failed move must retain the original reservation.
-- Run `npm run test:integration` with `TEST_MONGO_URI` pointing to a disposable replica-set database whose name ends in `_test`. The test suite deletes that database. GitHub Actions runs the unit tests, client build and integration suite.
+| Module | Current capabilities |
+| --- | --- |
+| Authentication | Institution-scoped sign-in, teacher/student registration, optional administrator account approval, role-based API access |
+| Student workspace | Search teachers by name/course/department/date, request appointments, view status, cancel or reschedule future active bookings |
+| Teacher workspace | Manage courses and availability, publish weekly recurring slots, approve/reject, cancel, complete, mark no-show, add shared meeting summaries and follow-up actions |
+| Appointment management | Pending, approved, rejected, cancelled, completed and no-show statuses, activity history, transactional slot reservations, teacher/student conflict checks |
+| Calendar | Month/week views, selected-day details, filters, upcoming meetings; single and bulk ICS export and Google Calendar event creation |
+| Notifications | In-app activity, unread counts, mark read/all read, 24-hour confirmed meeting reminders, overdue outcome prompts |
+| Reports | Date/status/participant/course filters, role-scoped breakdowns, completion/attendance/cancellation rates, CSV export and browser print/PDF |
+| Institution settings | Name, HTTPS logo, email, time zone, office hours, working days, holidays, suggested duration, booking/cancellation notice, active booking limits, approval policies |
+| Email | Optional Resend integration, transactional outbox, reminders, limited retries and delivery counts; credentials and live provider validation required |
+| SaaS foundation | Platform operator screen, create institutions and initial administrators, separate databases, tenant-bound tokens, manual packages, user caps and activation/suspension |
+| Demo and validation | Local fictional two-institution seed, reset guard, backend/frontend tests, integration tests and GitHub Actions |
 
-## Phase 3: notifications and meeting follow-up
-- Notification bell refreshes every 30 seconds while signed in, and the inbox provides read/unread controls. Appointment events create persistent notifications for the other participant in the same database transaction.
-- Confirmed meetings starting within 24 hours appear as live in-app reminders. This is not an email, push or background-delivery service.
-- Teachers can record shared meeting summaries and follow-up actions after marking an appointment completed. Students and administrators can view these notes; they are not private teacher notes. Teachers see past confirmed meetings awaiting an outcome.
-- Notification links open the appointment details directly. The inbox shows the latest 50 activity records.
+## Technology
 
-## Phase 5: reports
-- Reports are scoped to the signed-in teacher or student; administrators see all authorized institution records in this single-institution application.
-- Filter by scheduled date (inclusive local dates), status, teacher, student and course. Date ranges are limited to approximately one year and 5,000 records; larger results require a narrower range.
-- Completion and cancellation rates divide by all filtered appointments; attendance divides completed by completed plus no-show. A zero denominator displays a dash.
-- CSV exports every filtered record, uses UTC timestamps, and neutralizes spreadsheet formula injection. Print / PDF uses the browser print dialog; the detailed register prints only the currently visible page. Summary and grouping cover all filtered rows. Reports omit agendas and meeting notes.
+React 18, Material UI, Redux (authentication state), Express, Mongoose/MongoDB 7 replica set, JWT, bcrypt, Docker Compose (local database), GitHub Actions. Node.js 20+; use a supported LTS release for deployment.
 
-## Phase 6: institution settings
-- Admin can configure institution name, optional HTTPS logo, contact email, time zone, working days/hours, holidays, suggested slot duration, booking window, booking/cancellation notice, active booking limit, manual or automatic teacher approval and optional account approval.
-- Rules are validated on the server. Holidays always block new slots and bookings; hours are optional. Booking-window and notice rules apply to bookings rather than publishing availability. The default duration is a suggestion, not a mandatory slot length.
-- Existing appointments are preserved; changing a rule does not cancel them. Teachers may resolve existing appointments even outside new booking rules. Existing account approval flags are respected only when enforcement is switched on. User deletion and role changes are disabled to protect history. Review any unapproved accounts before enabling.
-- Settings use the institution time zone (default Asia/Dhaka) for hours and holidays; appointment screens continue to display device-local times. The logo is loaded directly from the configured HTTPS host by the browser.
+## Quick start: Windows, macOS or Linux
 
-## Phase 7: calendar and optional email
-- Teachers and students can add confirmed upcoming appointments to Google Calendar using an event creation link, or download single/multiple .ics events for Apple Calendar, Outlook and other compatible calendars. The export uses UTC and stable appointment IDs, with generic titles and no agendas, notes or participant names. External calendar copies are not synchronized; manually update or remove them after changes.
-- Optional email uses the Resend HTTPS API (no additional npm dependency). Verify a sending domain/address with the provider and check its current quotas and pricing. Configure server-only `EMAIL_WORKER_ENABLED=true`, `RESEND_API_KEY`, `EMAIL_FROM` and `APP_PUBLIC_URL` in `.env`. Never put the key in CLIENT/.env or commit it. Keep disabled for demo accounts or unverified recipients; the app does not verify ownership of email addresses. Then enable email in administrator Settings and choose reminder lead time (0–1440 minutes). Both the environment and the admin switch must be enabled. The provider receives recipient email, generic status and appointment time, not meeting notes or names.
-- A MongoDB-backed queue stores activity notifications transactionally, and the running Node server checks confirmed upcoming appointments every minute. Atomic leases, limited retries, stable reminder IDs and provider idempotency keys reduce duplicates. Queued delivery expires after 12 hours; older queue records are retained temporarily. Reminders are rechecked before sending; a status change racing with a send may still deliver an outdated email, so recipients should check the current app status. No delivery is guaranteed while the server is offline or asleep. No historical event emails are backfilled. Admin can see aggregate delivery counts (sent means provider accepted, not confirmed inbox delivery). No actual provider credentials or live email are used in tests.
+Install Node.js, Git and Docker Desktop. Start Docker Desktop, clone this repository and switch to the development branch if the pull request is not yet merged:
 
-## Phase 8: multi-institution foundation
-- Existing data stays in the original default workspace and requires no migration. Named institutions are provisioned into separate databases on the configured MongoDB cluster. All tenant models, settings, appointments, users, reports, notifications and email queues resolve through the request's institution context; JWTs include the institution code. Legacy JWTs are valid only in the default workspace. A named institution may have the same email address as another institution.
-- Set a strong random `PLATFORM_ADMIN_KEY` (at least 32 characters, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) server-side and restart. Open `/platform` in the frontend, unlock using that key, then create an institution and its initial administrator. Use HTTPS, restrict access to this operator screen/API at the reverse proxy in production, and rotate the key if exposed. This is a single shared operator credential, not a full platform identity/MFA system.
-- Share `/login?institution=CODE` or ask users to enter their institution code at sign-in. Switching codes clears local login state. Named institutions default to admin-approved accounts. Institution admins configure their own branding and rules. The original default workspace is deliberately not managed through the named-tenant list.
-- Starter/standard/custom are manually assigned package labels with an enforceable total user cap including pending accounts and administrators. Registration uses a transactional quota lock. No automated billing, subscription expiry, payment integration or per-feature entitlements are included. Suspension blocks new tenant requests and worker scans; in-flight operations may finish. The platform does not delete databases or migrate old data.
-- A single MongoDB cluster and service credential are shared; separate databases provide application-level isolation, not separate infrastructure/security principals. Production requires independent penetration testing, per-tenant backups/restores, monitoring and appropriate data protection controls. Integration tests cover tenant-scoped reads, same email in separate institutions, token replay, user caps and suspension. Email worker scans active tenants and links include their institution code.
+~~~bash
+git clone https://github.com/tanviranjum1/Appointment-App.git
+cd Appointment-App
+git switch feature/appointment-calendar-workflow
+npm ci
+npm --prefix CLIENT ci
+docker compose up -d --wait
+~~~
+
+Copy the root .env.example to .env and CLIENT/.env.example to CLIENT/.env. On macOS/Linux use cp; in PowerShell use Copy-Item. Do not overwrite an existing configuration without backing it up.
+
+For a **new local demo**, set these values in root .env:
+
+~~~dotenv
+MONGO_URI=mongodb://127.0.0.1:27017/campus_appointments_demo?replicaSet=rs0&directConnection=true
+JWT_SECRET=replace-with-a-long-random-secret
+REACT_APP_FRONTEND_URL=http://localhost:3001
+PORT=9291
+EMAIL_WORKER_ENABLED=false
+PLATFORM_ADMIN_KEY=replace-with-a-different-random-key
+~~~
+
+Generate each secret separately using:
+
+~~~bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+~~~
+
+CLIENT/.env:
+
+~~~dotenv
+REACT_APP_BACKEND_URL=http://localhost:9291/api
+PORT=3001
+~~~
+
+Then:
+
+~~~bash
+npm run seed:demo
+npm run dev
+~~~
+
+Open [Demo Alpha](http://localhost:3001/login?institution=demo-alpha) or [Demo Beta](http://localhost:3001/login?institution=demo-beta). The demo seed uses relative appointment times and supplies 7 accounts, 2 teachers, 8 appointments and 8 notifications per institution. See [test data](docs/TEST_DATA.md) for credentials. Use the generated platform key at http://localhost:3001/platform.
+
+To restart after shutdown, start Docker Desktop, run docker compose up -d --wait, then npm run dev. No need to seed again. To restore the initial demo scenario, stop the app and run npm run seed:demo -- --reset. This erases changes within the two marked demo institutions only; it refuses normal database URLs. Do not run it on real data. The original default workspace is preserved.
+
+## Appointment workflow
+
+Teacher publishes availability → student submits request → teacher approves or rejects → confirmed meeting → completed or no-show → shared notes/follow-up. Students can cancel or reschedule eligible future active appointments. Rescheduling retains the same appointment ID and history, and re-requests approval when required. Institutions may enable automatic confirmation instead.
+
+Pending and approved appointments reserve a slot. Rejection or cancellation releases a linked slot. Completed/no-show appointments remain in history. Dates are stored in UTC; screens display device-local time while institutional holidays and office hours use the configured institution time zone.
+
+## Verification
+
+~~~bash
+npm test
+npm --prefix CLIENT test -- --watchAll=false --runInBand
+npm --prefix CLIENT run build
+~~~
+
+Integration tests need a disposable replica-set database ending in _test, not your demo or production database. They drop the test database and their named test-tenant databases. On macOS/Linux:
+
+~~~bash
+TEST_MONGO_URI='mongodb://127.0.0.1:27017/campus_appointments_test?replicaSet=rs0&directConnection=true' npm run test:integration
+~~~
+
+PowerShell:
+
+~~~powershell
+$env:TEST_MONGO_URI='mongodb://127.0.0.1:27017/campus_appointments_test?replicaSet=rs0&directConnection=true'
+npm run test:integration
+~~~
+
+GitHub Actions also runs demo seed and reset checks. Manual browser acceptance tests are in docs/TEST_DATA.md.
+
+## Remaining roadmap (not yet implemented or independently verified)
+
+| Priority | Future work |
+| --- | --- |
+| Critical | Independent security audit, rate limits, session/token revocation, verified email addresses, password reset, platform identity/MFA and audit logs |
+| Critical | Production deployment configuration, TLS, secrets management, monitoring, backup/restore drills per institution, legacy slot reconciliation |
+| High | End-to-end browser automation, accessibility/mobile review, load testing and final regression/UAT |
+| High | Full-stack production Docker images, deployment guide for hosted demos, client installation and operational health checks |
+| High | Subscription billing, renewal/expiry, payment collection, feature entitlements, usage dashboard and institution lifecycle management |
+| Medium | True two-way calendar synchronization, email delivery/bounce tracking, optional browser/mobile push notifications |
+| Medium | Meeting location/online links, attachments, recurring student appointments and advanced report export, only as client needs justify |
+| Medium | Self-service account recovery, stronger account lifecycle controls and tenant administrator delegation |
+
+The eight initial phases describe feature coverage, not a measured percentage of production readiness. Manual packages are labels plus user quotas, not paid subscriptions. Calendar exports are independent copies, not synchronization. Email is optional and unverified live. Legacy appointments without reservation links need review before migration. See [operations](docs/OPERATIONS.md).
+
+## Repository layout
+
+~~~text
+CLIENT/               React application
+controllers/ routes/  HTTP API
+model/ services/      Tenant-aware data and business policies
+scripts/              Guarded demo seeding
+tests/                Backend unit and integration checks
+docs/                 User and operations documentation
+compose.yaml          Local MongoDB replica set
+.github/workflows/    CI
+~~~
