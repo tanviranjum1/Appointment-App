@@ -69,3 +69,18 @@ test("availability batch is all-or-nothing",async()=>{
   assert.equal((await req("PUT","/teachers/profile/availability",teacher,{slots:[next,slot]})).status,409);
   assert.equal((await Teacher.findOne({userId:teacher._id})).availability.length,1);
 });
+
+test("meeting outcomes and shared notes are restricted to the assigned teacher",async()=>{
+  const [student,teacher,other]=await Promise.all([account("student",4),account("teacher",4),account("teacher",5)]);
+  const start=new Date(Date.now()-7200000),end=new Date(Date.now()-3600000);
+  const a=await Appointment.create({studentUserId:student._id,teacherUserId:teacher._id,courseTitle:"Science",agenda:"Review",start,end,status:"Approved"});
+  const notes={meetingSummary:"Reviewed assignment",followUp:"Submit revised work"};
+  assert.equal((await req("PATCH","/appointments/"+a.id+"/notes",teacher,notes)).status,409);
+  assert.equal((await req("PATCH","/appointments/"+a.id,null,{status:"Completed"})).status,401);
+  assert.equal((await req("PATCH","/appointments/"+a.id,teacher,{status:"Completed"})).status,200);
+  assert.equal((await req("PATCH","/appointments/"+a.id+"/notes",student,notes)).status,403);
+  assert.equal((await req("PATCH","/appointments/"+a.id+"/notes",other,notes)).status,404);
+  assert.equal((await req("PATCH","/appointments/"+a.id+"/notes",teacher,notes)).status,200);
+  assert.equal((await req("GET","/appointments/"+a.id,student)).data.followUp,notes.followUp);
+  assert.ok((await req("GET","/notifications",student)).data.items.some(n=>n.event==="Notes"));
+});

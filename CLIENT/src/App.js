@@ -13,6 +13,7 @@ import AddAvailability from "./pages/AddAvailability";
 import StudentSearch from "./pages/StudentSearch";
 import AppointmentSubmit from "./pages/AppointmentSubmit";
 import AppointmentWorkspace from "./pages/AppointmentWorkspace";
+import NotificationCenter,{NotificationBell} from "./pages/NotificationCenter";
 
 const theme=createTheme({palette:{primary:{main:"#2457a7"},background:{default:"#f5f7fb"}},shape:{borderRadius:10}, typography:{fontFamily:"system-ui, sans-serif",button:{textTransform:"none",fontWeight:600}}});
 function Guard({roles,children}) {
@@ -27,7 +28,7 @@ function Navigation(){
   const links=user?[["/","Dashboard"],["/appointments","Appointments"],["/calendar","Calendar"],...(user.role==="teacher"?[["/add-availability","Availability"],["/add-courses","Courses"]]:user.role==="student"?[["/student-search","Find a teacher"]]:[["/users","Users"]])]:[["/login","Sign in"],["/register","Register"]];
   return <AppBar position="static" elevation={0}><Toolbar sx={{flexWrap:"wrap",gap:1,py:1}}>
     <Typography variant="h6" component={NavLink} to="/" sx={{color:"inherit",textDecoration:"none",flexGrow:1}}>Campus Appointments</Typography>
-    <Stack direction="row" spacing={1} alignItems="center">{user&&<Typography variant="body2">{user.name}</Typography>}{user&&<Button color="inherit" onClick={()=>dispatch(logout())}>Sign out</Button>}</Stack>
+    <Stack direction="row" spacing={1} alignItems="center">{user&&<Typography variant="body2">{user.name}</Typography>}<NotificationBell user={user}/>{user&&<Button color="inherit" onClick={()=>dispatch(logout())}>Sign out</Button>}</Stack>
   </Toolbar><Stack direction="row" sx={{px:2,pb:1,overflowX:"auto",gap:0.5}}>{links.map(([to,label])=><Button key={to} component={NavLink} to={to} color="inherit" sx={{whiteSpace:"nowrap",flexShrink:0,bgcolor:location.pathname===to?"rgba(255,255,255,.2)":"transparent"}}>{label}</Button>)}</Stack></AppBar>;
 }
 function App(){
@@ -36,6 +37,7 @@ function App(){
     <Route path="/login" element={<Login/>}/><Route path="/register" element={<Register/>}/>
     <Route path="/" element={<Guard><AppointmentWorkspace dashboard/></Guard>}/>
     <Route path="/appointments" element={<Guard><AppointmentWorkspace/></Guard>}/>
+    <Route path="/notifications" element={<Guard><NotificationCenter/></Guard>}/>
     <Route path="/calendar" element={<Guard><AppointmentWorkspace initialView="calendar"/></Guard>}/>
     <Route path="/student/appointments" element={<Navigate to="/appointments" replace/>}/>
     <Route path="/teacher/appointment/requests" element={<Navigate to="/appointments" replace/>}/>

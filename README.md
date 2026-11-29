@@ -30,3 +30,9 @@ Existing records are retained. Older appointments lack reservation IDs and full 
 - Publish 1–12 weekly slots in one batch; verify an overlapping date rejects the entire batch.
 - Reschedule a future pending or approved appointment from the details dialog; verify the original reservation is released and the new request is pending. A failed move must retain the original reservation.
 - Run `npm run test:integration` with `TEST_MONGO_URI` pointing to a disposable replica-set database whose name ends in `_test`. The test suite deletes that database. GitHub Actions runs the unit tests, client build and integration suite.
+
+## Phase 3: notifications and meeting follow-up
+- Notification bell refreshes every 30 seconds while signed in, and the inbox provides read/unread controls. Appointment events create persistent notifications for the other participant in the same database transaction.
+- Confirmed meetings starting within 24 hours appear as live in-app reminders. This is not an email, push or background-delivery service.
+- Teachers can record shared meeting summaries and follow-up actions after marking an appointment completed. Students and administrators can view these notes; they are not private teacher notes. Teachers see past confirmed meetings awaiting an outcome.
+- Notification links open the appointment details directly. The inbox shows the latest 50 activity records.
