@@ -3,20 +3,20 @@
 Teacher–student scheduling built with React, Material UI, Express and MongoDB.
 
 ## Run locally (Windows/macOS/Linux)
-1. Install Node.js (20+) and start MongoDB.
+1. Install Node.js (20+) and Docker Desktop. Run docker compose up -d --wait to start the local MongoDB replica set. Alternatively use a managed MongoDB replica set. Standalone MongoDB does not support the scheduling transactions.
 2. Copy .env.example to .env, and CLIENT/.env.example to CLIENT/.env. Replace the JWT secret.
 3. From the repository root run npm ci, then npm --prefix CLIENT ci.
 4. Run npm run dev. Open http://localhost:3001.
 5. Run npm test for the appointment policy tests; npm --prefix CLIENT run build for the frontend build.
 
 ## Workflow
-- Teacher: publish courses and non-overlapping availability; review, approve, reject, cancel, complete or mark no-show.
-- Student: search teachers by name/course/department/date, choose a slot, submit an agenda, track and cancel future active appointments.
+- Teacher: publish courses and non-overlapping availability, including batches of up to 12 weekly occurrences; review, approve, reject, cancel, complete or mark no-show.
+- Student: search teachers by name/course/department/date, choose a slot, submit an agenda, track, cancel or reschedule future active appointments. Rescheduling preserves the appointment ID and returns the request to pending for teacher approval.
 - Administrator: read all appointments and manage users. Admin accounts must be provisioned securely; public registration accepts only teacher or student.
 - Calendar: month/week views, day selection, status filters and appointment details. Dates are stored as UTC and displayed in the device time zone.
 
 ## Review before production
-Existing records are retained. Older appointments lack reservation IDs and full activity history; legacy booked slots are not automatically released. Review these records and reconcile them manually before rollout. The new slot claim is atomic on the teacher document, but appointment creation and release are separate MongoDB writes; crash recovery, cross-teacher concurrent student conflicts and integration tests remain important follow-ups. Existing public account approval behavior is unchanged (registration flags are not enforced on login). New student accounts collect their student ID and department during registration; admin-created accounts are marked registered. Use a test database and do not enter real student information in a demo.
+Existing records are retained. Older appointments lack reservation IDs and full activity history; legacy booked slots are not automatically released. Review these records and reconcile them manually before rollout. New bookings, cancellations, rejections and rescheduling use MongoDB transactions. A student-document write serializes simultaneous bookings across teachers. Existing legacy records lacking linked slots still require manual reconciliation. Back up existing databases before switching to replica-set configuration; the Docker volume is a new local database, not a migration. Existing public account approval behavior is unchanged (registration flags are not enforced on login). New student accounts collect their student ID and department during registration; admin-created accounts are marked registered. Use a test database and do not enter real student information in a demo.
 
 ## Manual acceptance checks
 - Student cannot read or modify another student's appointments; teacher cannot manage another teacher's appointments.

@@ -29,7 +29,7 @@ const appointmentSchema = new Schema(
       ref: "User",
     },
     slotId: { type: mongoose.Schema.Types.ObjectId },
-    history: [{ status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } }],
+    history: [{ status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, action: String, previousStart: Date, previousEnd: Date, newStart: Date, newEnd: Date }],
     status: {
       type: String,
       required: true,
@@ -40,5 +40,8 @@ const appointmentSchema = new Schema(
     timestamps: true,
   }
 );
+
+appointmentSchema.index({ studentUserId: 1, status: 1, start: 1 });
+appointmentSchema.index({ teacherUserId: 1, status: 1, start: 1 });
 
 module.exports = mongoose.model("Appointment", appointmentSchema);

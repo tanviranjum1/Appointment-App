@@ -20,6 +20,7 @@ const userSchema = mongoose.Schema(
       enum: ["admin", "teacher", "student"],
       required: true,
     },
+    schedulingVersion: { type: Number, default: 0, select: false },
     isRegistered: {
       type: Boolean,
       required: true,

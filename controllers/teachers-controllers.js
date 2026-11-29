@@ -1,6 +1,14 @@
 const Teacher = require("../model/Teacher");
 const asyncHandler = require("express-async-handler");
 const Appointment = require("../model/Appointment.js");
+const {transaction,lockUser,reject}=require("../services/schedulingTransaction");
+const {normalizeSlots}=require("../services/availabilityPolicy");
+async function profileForWrite(userId,session){
+  await lockUser(userId,"teacher",session);
+  let teacher=await Teacher.findOne({userId}).session(session);
+  if(!teacher) [teacher]=await Teacher.create([{userId}],{session});
+  return teacher;
+}
 
 // @route    GET api/teachers/profile/me
 // @desc     Get current users profile
@@ -25,12 +33,13 @@ const addCourse = asyncHandler(async (req, res) => {
   const { courseTitle, department } = req.body;
   if (typeof courseTitle !== "string" || typeof department !== "string" || !courseTitle.trim() || !department.trim() || courseTitle.length > 200 || department.length > 200)
     return res.status(400).json({ message: "Enter a valid course title and department" });
-  let teacher = await Teacher.findOne({ userId: req.user._id });
-  if (!teacher) teacher = await Teacher.create({ userId: req.user._id });
   const course = { courseTitle: courseTitle.trim(), department: department.trim() };
-  const updated = await Teacher.findOneAndUpdate({ _id: teacher._id, courses: { $not: { $elemMatch: course } } },
-    { $push: { courses: course } }, { new: true, runValidators: true });
-  if (!updated) return res.status(409).json({ message: "This course is already listed" });
+  const updated=await transaction(async session=>{
+    const teacher=await profileForWrite(req.user._id,session);
+    const result=await Teacher.findOneAndUpdate({_id:teacher._id,courses:{$not:{$elemMatch:course}}},{$push:{courses:course}},{session,new:true,runValidators:true});
+    if(!result) reject(409,"This course is already listed");
+    return result;
+  });
   res.json(updated);
 });
 const deleteCourse = asyncHandler(async (req, res) => {
@@ -44,16 +53,16 @@ const deleteCourse = asyncHandler(async (req, res) => {
 // @route    PUT api/teachers/profile/availability
 // @desc     Add profile availability
 // @access   Private
-const addAvailability = asyncHandler(async (req, res) => {
-  const from = new Date(req.body.from), to = new Date(req.body.to);
-  if (!req.body.from || !req.body.to || !require("../services/appointmentPolicy").validSlot(from, to))
-    return res.status(400).json({ message: "Choose a future start and a later end time" });
-  let teacher = await Teacher.findOne({ userId: req.user._id });
-  if (!teacher) teacher = await Teacher.create({ userId: req.user._id });
-  const updated = await Teacher.findOneAndUpdate({ _id: teacher._id,
-    availability: { $not: { $elemMatch: { from: { $lt: to }, to: { $gt: from } } } } },
-    { $push: { availability: { from, to, isBooked: false } } }, { new: true, runValidators: true });
-  if (!updated) return res.status(409).json({ message: "This slot overlaps an existing slot" });
+const addAvailability = asyncHandler(async (req,res)=>{
+  let slots;
+  try {slots=normalizeSlots(req.body.slots || [req.body]);} catch(e){return res.status(400).json({message:e.message});}
+  const updated=await transaction(async session=>{
+    const teacher=await profileForWrite(req.user._id,session);
+    const result=await Teacher.findOneAndUpdate({_id:teacher._id,$and:slots.map(s=>({availability:{$not:{$elemMatch:{from:{$lt:s.to},to:{$gt:s.from}}}}}))},
+      {$push:{availability:{$each:slots}}},{session,new:true,runValidators:true});
+    if(!result) reject(409,"At least one slot overlaps existing availability. No slots were published.");
+    return result;
+  });
   res.json(updated);
 });
 

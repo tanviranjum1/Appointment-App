@@ -4,72 +4,114 @@ const Teacher = require("../model/Teacher");
 const User = require("../model/User");
 const asyncHandler = require("express-async-handler");
 const { ACTIVE, transitionAllowed, validSlot } = require("../services/appointmentPolicy");
+const { transaction, lockUser, reject } = require("../services/schedulingTransaction");
 
-const fail = (res, code, message) => res.status(code).json({ message });
 const validId = id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
 const scope = user => user.role === "admin" ? {} : user.role === "teacher"
   ? { teacherUserId: user._id } : { studentUserId: user._id };
 const populated = query => query.populate("teacherUserId", "name").populate("studentUserId", "name");
-
 const getAppointments = asyncHandler(async (req, res) => {
   res.json(await populated(Appointment.find(scope(req.user))).sort({ start: 1 }));
 });
-const getAppointmentById = asyncHandler(async (req, res) => {
-  if (!validId(req.params.id)) return fail(res, 400, "Invalid appointment ID");
-  const item = await populated(Appointment.findOne({ ...scope(req.user), _id: req.params.id }));
-  if (!item) return fail(res, 404, "Appointment not found");
-  res.json(item);
-});
-
-async function releaseSlot(teacherId, slotId, reservationId) {
-  if (!slotId) return;
-  await Teacher.updateOne({ userId: teacherId, availability: { $elemMatch: { _id: slotId, reservationId } } },
-    { $set: { "availability.$.isBooked": false }, $unset: { "availability.$.reservationId": 1 } });
+async function findOwned(req, session) {
+  if (!validId(req.params.id)) reject(400, "Invalid appointment ID");
+  const item = await Appointment.findOne({ ...scope(req.user), _id: req.params.id }).session(session || null);
+  if (!item) reject(404, "Appointment not found");
+  return item;
 }
-
+const getAppointmentById = asyncHandler(async (req, res) => {
+  const item = await findOwned(req);
+  res.json(await item.populate(["teacherUserId", "studentUserId"].map(path => ({path, select:"name"}))));
+});
+async function teacherSlot(teacherUserId, slotId, courseTitle, session) {
+  if (!(await User.exists({ _id: teacherUserId, role: "teacher" }).session(session))) reject(404, "Teacher not found");
+  const teacher = await Teacher.findOne({ userId: teacherUserId }).session(session);
+  const slot = teacher && teacher.availability.id(slotId);
+  if (!slot || !teacher.courses.some(c => c.courseTitle === courseTitle)) reject(404, "Slot or course not found");
+  if (!validSlot(slot.from, slot.to) || slot.isBooked) reject(409, "This slot is no longer available");
+  return {teacher, slot};
+}
+async function claimSlot(teacher, slot, studentId, reservationId, session, excludedId) {
+  const conflict = await Appointment.exists({
+    ...(excludedId ? { _id: { $ne: excludedId } } : {}),
+    status: { $in: ACTIVE }, start: { $lt: slot.to }, end: { $gt: slot.from },
+    $or: [{ teacherUserId: teacher.userId }, { studentUserId: studentId }]
+  }).session(session);
+  if (conflict) reject(409, "An existing appointment overlaps this time");
+  const claimed = await Teacher.updateOne({ _id: teacher._id, $and: [
+    { availability: { $elemMatch: { _id: slot._id, isBooked: { $ne: true }, from: slot.from, to: slot.to } } },
+    { availability: { $not: { $elemMatch: { isBooked: true, from: { $lt: slot.to }, to: { $gt: slot.from } } } } }
+  ] }, { $set: { "availability.$[slot].isBooked": true, "availability.$[slot].reservationId": reservationId } },
+  { session, arrayFilters: [{ "slot._id": slot._id }] });
+  if (!claimed.modifiedCount) reject(409, "Someone has reserved this time. Choose another slot.");
+}
+async function releaseSlot(item, session) {
+  if (!item.slotId) return; // Legacy records are reconciled separately, never guessed.
+  const result = await Teacher.updateOne({ userId: item.teacherUserId,
+    availability: { $elemMatch: { _id: item.slotId, reservationId: item._id } } },
+    { $set: { "availability.$.isBooked": false }, $unset: { "availability.$.reservationId": 1 } }, { session });
+  if (!result.modifiedCount) reject(409, "Reservation data is inconsistent. Contact the administrator.");
+}
 const createAppointment = asyncHandler(async (req, res) => {
-  if (req.user.role !== "student") return fail(res, 403, "Only students can request appointments");
+  if (req.user.role !== "student") reject(403, "Only students can request appointments");
   const { teacherUserId, slotId, agenda, courseTitle } = req.body;
   if (!validId(teacherUserId) || !validId(slotId) || typeof agenda !== "string" || !agenda.trim() || agenda.trim().length > 1000 || typeof courseTitle !== "string")
-    return fail(res, 400, "Choose a teacher, slot, course and an agenda (1–1000 characters)");
-  if (!(await User.exists({ _id: teacherUserId, role: "teacher" }))) return fail(res, 404, "Teacher not found");
-  const teacher = await Teacher.findOne({ userId: teacherUserId });
-  const slot = teacher && teacher.availability.id(slotId);
-  if (!slot || !teacher.courses.some(c => c.courseTitle === courseTitle)) return fail(res, 404, "Slot or course not found");
-  if (!validSlot(slot.from, slot.to) || slot.isBooked) return fail(res, 409, "This slot is no longer available");
-  const conflict = await Appointment.exists({ status: { $in: ACTIVE }, start: { $lt: slot.to }, end: { $gt: slot.from },
-    $or: [{ teacherUserId }, { studentUserId: req.user._id }] });
-  if (conflict) return fail(res, 409, "An existing appointment overlaps this time");
-  const reservationId = new mongoose.Types.ObjectId();
-  // Atomic claim of the teacher slot, including any overlapping reserved legacy slot.
-  const claimed = await Teacher.updateOne({ _id: teacher._id, $and: [
-    { availability: { $elemMatch: { _id: slotId, isBooked: { $ne: true }, from: slot.from, to: slot.to } } },
-    { availability: { $not: { $elemMatch: { isBooked: true, from: { $lt: slot.to }, to: { $gt: slot.from } } } } }
-  ] }, { $set: { "availability.$[slot].isBooked": true, "availability.$[slot].reservationId": reservationId } }, { arrayFilters: [{ "slot._id": slot._id }] });
-  if (!claimed.modifiedCount) return fail(res, 409, "Someone has already reserved this time. Choose another slot.");
-  let item;
-  try {
-    item = await Appointment.create({ _id: reservationId, slotId, studentUserId: req.user._id, teacherUserId,
-      agenda: agenda.trim(), courseTitle, start: slot.from, end: slot.to, status: "Submitted",
-      history: [{ status: "Submitted", at: new Date(), by: req.user._id }] });
-  } catch (err) {
-    // Do not unlock a reservation if a write succeeded but its response was lost.
-    if (!(await Appointment.exists({ _id: reservationId }))) await releaseSlot(teacherUserId, slotId, reservationId);
-    throw err;
-  }
+    reject(400, "Choose a teacher, slot, course and an agenda (1–1000 characters)");
+  const item = await transaction(async session => {
+    await lockUser(req.user._id, "student", session);
+    const {teacher,slot} = await teacherSlot(teacherUserId, slotId, courseTitle, session);
+    const id = new mongoose.Types.ObjectId();
+    await claimSlot(teacher, slot, req.user._id, id, session);
+    const [created] = await Appointment.create([{ _id:id, slotId, studentUserId:req.user._id, teacherUserId,
+      agenda:agenda.trim(), courseTitle, start:slot.from, end:slot.to, status:"Submitted",
+      history:[{status:"Submitted",at:new Date(),by:req.user._id,action:"Requested"}] }], {session});
+    return created;
+  });
   res.status(201).json(item);
 });
-
 const updateAppointmentById = asyncHandler(async (req, res) => {
-  if (!validId(req.params.id)) return fail(res, 400, "Invalid appointment ID");
-  const item = await Appointment.findOne({ ...scope(req.user), _id: req.params.id });
-  if (!item) return fail(res, 404, "Appointment not found");
-  const { status } = req.body;
-  if (!transitionAllowed(req.user.role, item.status, status, item.start, item.end)) return fail(res, 409, "This status change is not allowed");
-  const updated = await Appointment.findOneAndUpdate({ _id: item._id, status: item.status },
-    { $set: { status }, $push: { history: { status, at: new Date(), by: req.user._id } } }, { new: true, runValidators: true });
-  if (!updated) return fail(res, 409, "Appointment changed. Refresh and try again.");
-  if (["Rejected", "Cancelled"].includes(status)) await releaseSlot(item.teacherUserId, item.slotId, item._id);
+  const {status} = req.body;
+  const updated = await transaction(async session => {
+    const item = await findOwned(req, session);
+    if (!transitionAllowed(req.user.role,item.status,status,item.start,item.end)) reject(409,"This status change is not allowed");
+    if (["Rejected","Cancelled"].includes(status)) await releaseSlot(item,session);
+    item.status = status;
+    item.history.push({status,at:new Date(),by:req.user._id});
+    return await item.save({session});
+  });
   res.json(updated);
 });
-module.exports = { getAppointments, getAppointmentById, createAppointment, updateAppointmentById };
+function canReschedule(item, user) {
+  return user.role === "student" && ACTIVE.includes(item.status) && item.start > new Date() && Boolean(item.slotId);
+}
+const getRescheduleSlots = asyncHandler(async (req,res) => {
+  const item=await findOwned(req);
+  if(!canReschedule(item,req.user)) reject(409,"Only future active appointments with a linked slot can be rescheduled");
+  const teacher=await Teacher.findOne({userId:item.teacherUserId});
+  if(!teacher || !teacher.courses.some(c=>c.courseTitle===item.courseTitle)) return res.json([]);
+  const conflicts=await Appointment.find({_id:{$ne:item._id},status:{$in:ACTIVE},end:{$gt:new Date()},$or:[{studentUserId:item.studentUserId},{teacherUserId:item.teacherUserId}]}).select("start end").lean();
+  const slots=teacher.availability.filter(s=>!s.isBooked && validSlot(s.from,s.to) &&
+    !conflicts.some(a=>a.start<s.to && a.end>s.from) &&
+    !teacher.availability.some(other=>other.isBooked && String(other._id)!==String(item.slotId) && other.from<s.to && other.to>s.from));
+  res.json(slots.map(s=>({_id:s._id,from:s.from,to:s.to})).sort((a,b)=>a.from-b.from));
+});
+const rescheduleAppointment = asyncHandler(async (req,res) => {
+  if(req.user.role!=="student") reject(403,"Only students can request a new appointment time");
+  if(!validId(req.body.slotId)) reject(400,"Select a valid new slot");
+  const updated=await transaction(async session=>{
+    await lockUser(req.user._id,"student",session);
+    const item=await findOwned(req,session);
+    if(!canReschedule(item,req.user)) reject(409,"This appointment cannot be rescheduled");
+    if(String(item.slotId)===req.body.slotId) reject(400,"Choose a different slot");
+    const {teacher,slot}=await teacherSlot(String(item.teacherUserId),req.body.slotId,item.courseTitle,session);
+    const previousStart=item.start, previousEnd=item.end;
+    // Release and claim are one transaction: a failed claim restores the original reservation.
+    await releaseSlot(item,session);
+    await claimSlot(teacher,slot,item.studentUserId,item._id,session,item._id);
+    item.slotId=slot._id;item.start=slot.from;item.end=slot.to;item.status="Submitted";
+    item.history.push({status:"Submitted",action:"Rescheduled",at:new Date(),by:req.user._id,previousStart,previousEnd,newStart:slot.from,newEnd:slot.to});
+    return await item.save({session});
+  });
+  res.json(updated);
+});
+module.exports={getAppointments,getAppointmentById,createAppointment,updateAppointmentById,getRescheduleSlots,rescheduleAppointment};

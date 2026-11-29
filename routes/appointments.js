@@ -5,6 +5,8 @@ const c = require("../controllers/appointments-controllers");
 router.use(protect);
 router.get("/", c.getAppointments);
 router.get("/:id", c.getAppointmentById);
+router.get("/:id/reschedule-slots", c.getRescheduleSlots);
+router.patch("/:id/reschedule", c.rescheduleAppointment);
 router.post("/", c.createAppointment);
 router.patch("/:id", c.updateAppointmentById);
 // Preserve history rather than allowing hard deletion.
