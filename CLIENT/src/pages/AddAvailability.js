@@ -1,150 +1,27 @@
-import React, { useState, useEffect } from "react";
-import { addAvailability } from "../actions/teacherActions";
-import { Link, useNavigate } from "react-router-dom";
-import Box from "@mui/material/Box";
-import Loader from "../share/Loader";
-import dayjs from "dayjs";
-import { DemoContainer } from "@mui/x-date-pickers/internals/demo";
-import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
-import { TimePicker } from "@mui/x-date-pickers/TimePicker";
-import { DatePicker } from "@mui/x-date-pickers/DatePicker";
-import { renderTimeViewClock } from "@mui/x-date-pickers/timeViewRenderers";
-import { useDispatch, useSelector } from "react-redux";
-import { TEACHER_PROFILE_ADD_AVAILABILITY_RESET } from "../constants/teacherConstant";
-import { Button } from "@mui/material";
-
-const AddAvailability = () => {
-  const [freeDate, setFreeDate] = useState(dayjs(new Date()));
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
-
-  const dispatch = useDispatch();
-  const navigate = useNavigate();
-
-  const profileAddAvailability = useSelector(
-    (state) => state.profileAddAvailability
-  );
-  const {
-    loading: loadingCreate,
-    error: errorCreate,
-    create: successCreate,
-  } = profileAddAvailability;
-
-  useEffect(() => {
-    if (successCreate) {
-      dispatch({ type: TEACHER_PROFILE_ADD_AVAILABILITY_RESET });
-      navigate("/");
-    }
-  }, [dispatch, successCreate]);
-
-  const submitHandler = (e) => {
-    e.preventDefault();
-
-    const jsDate = dayjs(freeDate).format("YYYY-MM-DD");
-    const jsStartTime = dayjs(startTime).format("HH:mm:ss");
-    const jsEndTime = dayjs(endTime).format("HH:mm:ss");
-
-    const combinedStartTime = `${jsDate} ${jsStartTime}`;
-    const combinedEndTime = `${jsDate} ${jsEndTime}`;
-
-    dispatch(
-      addAvailability({
-        from: combinedStartTime,
-        to: combinedEndTime,
-      })
-    );
-  };
-
-  return (
-    <>
-      {loadingCreate ? (
-        <Loader />
-      ) : errorCreate ? (
-        <h1>{errorCreate}</h1>
-      ) : (
-        <Box
-          component="form"
-          noValidate
-          autoComplete="off"
-          onSubmit={submitHandler}
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-          }}
-        >
-          <h1 className="large text-primary">Add A Free Slot</h1>
-          <LocalizationProvider dateAdapter={AdapterDayjs}>
-            <DemoContainer
-              components={["DatePicker", "TimePicker", "TimePicker"]}
-              sx={{
-                "& > :not(style)": { m: 1 },
-                display: "flex",
-                flexDirection: "column",
-                width: "40%",
-                marginBottom: "20px",
-              }}
-            >
-              <DatePicker
-                label="Date"
-                id="component-date"
-                name="date"
-                value={freeDate}
-                onChange={(newDate) => setFreeDate(newDate)}
-              />
-
-              <TimePicker
-                label="From"
-                id="component-start-time"
-                name="start-time"
-                value={startTime}
-                onChange={(newTime) => setStartTime(newTime)}
-                viewRenderers={{
-                  hours: renderTimeViewClock,
-                  minutes: renderTimeViewClock,
-                  seconds: renderTimeViewClock,
-                }}
-              />
-
-              <TimePicker
-                label="To"
-                id="component-to-date"
-                name="to"
-                value={endTime}
-                onChange={(newTime) => {
-                  if (newTime <= startTime) {
-                    alert("EndTime can't be less than start time.");
-                    setEndTime("");
-                  } else {
-                    setEndTime(newTime);
-                  }
-                }}
-                viewRenderers={{
-                  hours: renderTimeViewClock,
-                  minutes: renderTimeViewClock,
-                  seconds: renderTimeViewClock,
-                }}
-              />
-            </DemoContainer>
-          </LocalizationProvider>
-
-          <div>
-            <Button
-              type="submit"
-              variant="contained"
-              color="success"
-              size="large"
-            >
-              Add
-            </Button>
-            <Link to="/" style={{ marginLeft: "20px" }}>
-              Go Back
-            </Link>
-          </div>
-        </Box>
-      )}
-    </>
-  );
-};
-
-export default AddAvailability;
+import React,{useCallback,useEffect,useState} from "react";
+import {useSelector} from "react-redux";
+import {Alert,Button,Card,CardContent,Chip,MenuItem,Stack,TextField,Typography,CircularProgress} from "@mui/material";
+import {useInstitution} from "../api/InstitutionContext";
+import {api,errorMessage,dateLabel,timeLabel,dayKey} from "../api/appointmentApi";
+export default function AddAvailability(){
+  const user=useSelector(s=>s.userLogin.userInfo);
+  const {settings}=useInstitution();
+  const [slots,setSlots]=useState([]),[date,setDate]=useState(dayKey(new Date())),[from,setFrom]=useState("09:00"),[to,setTo]=useState("09:30");
+  const [weeks,setWeeks]=useState(1);
+  const [slotFilter,setSlotFilter]=useState("Upcoming");
+  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
+  const duration=settings?.defaultDuration||30;
+  const suggestEnd=()=>{const [h,m]=from.split(":").map(Number);const mins=h*60+m+duration;if(mins<1440)setTo(String(Math.floor(mins/60)).padStart(2,"0")+":"+String(mins%60).padStart(2,"0"));};
+  const reload=useCallback(async()=>{setLoading(true);try{const {data}=await api(user).get("/teachers/profile/me");setSlots(data?.availability||[]);}catch(e){setError(errorMessage(e));}finally{setLoading(false);}},[user]);
+  useEffect(()=>{reload();},[reload]);
+  const submit=async e=>{e.preventDefault();setError("");setNotice("");const start=new Date(date+"T"+from),end=new Date(date+"T"+to);if(!Number.isFinite(+start)||!Number.isFinite(+end)||start<=new Date()||end<=start){setError("Choose a future start and a later end time.");return;}setBusy(true);try{const batch=Array.from({length:weeks},(_,i)=>{const s=new Date(start),t=new Date(end);s.setDate(s.getDate()+i*7);t.setDate(t.getDate()+i*7);return {from:s.toISOString(),to:t.toISOString()};});await api(user).put("/teachers/profile/availability",{slots:batch});setNotice(weeks+" slot(s) published.");await reload();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
+  const remove=async id=>{if(!window.confirm("Remove this free slot?"))return;setBusy(true);setError("");setNotice("");try{await api(user).delete("/teachers/profile/availability/"+id);setNotice("Slot removed.");await reload();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
+  const visible=slots.filter(s=>slotFilter==="All"||(slotFilter==="Upcoming"?new Date(s.to)>new Date():slotFilter==="Reserved"?s.isBooked:!s.isBooked&&new Date(s.from)>new Date()));
+  return <Stack spacing={2}><Typography variant="h4" component="h1">Manage availability</Typography><Typography color="text.secondary">Publish meeting times students can request. Times follow your device's time zone.</Typography>
+  {settings?.enforceOfficeHours&&<Alert severity="info">Institution hours: {settings.officeStart}–{settings.officeEnd} ({settings.timeZone}). Published slots must comply.</Alert>}
+  {error&&<Alert severity="error">{error}</Alert>}{notice&&<Alert severity="success">{notice}</Alert>}
+  <Card variant="outlined"><CardContent><Stack component="form" spacing={2} onSubmit={submit}><Typography variant="h6">Add a free slot</Typography><Stack direction={{xs:"column",sm:"row"}} spacing={1}>
+  <TextField required fullWidth type="date" label="Date" InputLabelProps={{shrink:true}} inputProps={{min:dayKey(new Date())}} value={date} onChange={e=>setDate(e.target.value)}/>
+  <TextField required fullWidth type="time" label="From" InputLabelProps={{shrink:true}} value={from} onChange={e=>setFrom(e.target.value)}/><TextField required fullWidth type="time" label="To" InputLabelProps={{shrink:true}} value={to} onChange={e=>setTo(e.target.value)}/></Stack><Button onClick={suggestEnd} sx={{alignSelf:"start"}}>Use default duration ({duration} min)</Button><TextField select label="Repeat weekly" value={weeks} onChange={e=>setWeeks(Number(e.target.value))}>{[1,2,3,4,6,8,12].map(n=><MenuItem key={n} value={n}>{n===1?"Once":n+" weeks (same local weekday and time)"}</MenuItem>)}</TextField><Typography variant="body2" color="text.secondary">All slots will be published together. If any time overlaps, nothing is added.</Typography><Button type="submit" variant="contained" disabled={busy} sx={{alignSelf:"start"}}>Publish {weeks} {weeks===1?"slot":"slots"}</Button></Stack></CardContent></Card>
+  <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography variant="h6">Published slots</Typography><TextField select size="small" label="Show" value={slotFilter} onChange={e=>setSlotFilter(e.target.value)} sx={{minWidth:140}}>{["Upcoming","Available","Reserved","All"].map(s=><MenuItem key={s} value={s}>{s}</MenuItem>)}</TextField></Stack>{loading?<CircularProgress/>:visible.length===0?<Alert severity="info">No matching slots.</Alert>:[...visible].sort((a,b)=>new Date(a.from)-new Date(b.from)).map(s=><Card key={s._id} variant="outlined"><CardContent><Stack direction={{xs:"column",sm:"row"}} justifyContent="space-between" alignItems={{sm:"center"}} gap={1}><Stack><Typography>{dateLabel(s.from)}</Typography><Typography color="text.secondary">{timeLabel(s.from)} – {timeLabel(s.to)}</Typography></Stack><Stack direction="row" gap={1} alignItems="center"><Chip color={s.isBooked?"warning":new Date(s.to)<new Date()?"default":"success"} label={s.isBooked?"Reserved":new Date(s.to)<new Date()?"Past":"Available"}/><Button color="error" disabled={s.isBooked||busy} onClick={()=>remove(s._id)}>Remove</Button></Stack></Stack></CardContent></Card>)}</Stack>;
+}

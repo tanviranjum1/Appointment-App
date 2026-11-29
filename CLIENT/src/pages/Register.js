@@ -1,208 +1,28 @@
-import React, { useState, useEffect } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { register } from "../actions/userActions";
-import Loader from "../share/Loader";
-import { useNavigate } from "react-router-dom";
-import Box from "@mui/material/Box";
-import FormControl from "@mui/material/FormControl";
-import InputLabel from "@mui/material/InputLabel";
-import Button from "@mui/material/Button";
-import { Link } from "react-router-dom";
-import MenuItem from "@mui/material/MenuItem";
-import FormHelperText from "@mui/material/FormHelperText";
-import Select from "@mui/material/Select";
-import TextField from "@mui/material/TextField";
-
-const Register = () => {
-  const navigate = useNavigate();
-
-  const dispatch = useDispatch();
-  const userRegister = useSelector((state) => state.userRegister);
-  const { loading, error, userInfo, success } = userRegister;
-
-  const studentProfileCreate = useSelector(
-    (state) => state.studentProfileCreate
-  );
-
-  const {
-    loading: loadingCreate,
-    error: errorCreate,
-    profile: profileCreated,
-  } = studentProfileCreate;
-
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    password: "",
-    password2: "",
-    role: "",
-  });
-  const [message, setMessage] = useState(null);
-
-  const [department, setDepartment] = useState("");
-  const [studentId, setStudentId] = useState("");
-
-  const { name, email, password, password2, role } = formData;
-
-  useEffect(() => {
-    if (userInfo) {
-      navigate("/");
-    } else if (role === "student") {
-      const profileCreator = async () => {
-        console.log("user_id", userInfo._id);
-        await dispatch(
-          register({ studentId, department, userId: userInfo._id })
-        );
-      };
-      profileCreator();
-    }
-  }, [userInfo, success]);
-
-  const onChange = (e) => {
-    setFormData((prevState) => ({
-      ...prevState,
-      [e.target.name]: e.target.value,
-    }));
-  };
-
-  const onSubmit = async (e) => {
-    e.preventDefault();
-
-    if (password !== password2) {
-      setMessage("Passwords don't match");
-    } else {
-      try {
-        await dispatch(register(name, email, password, role));
-        navigate("/users");
-      } catch (error) {
-        console.error("Error:", error);
-      }
-    }
-  };
-
-  return (
-    <Box
-      component="form"
-      sx={{
-        margin: "auto",
-        display: "grid",
-        gap: "20px",
-      }}
-      noValidate
-      autoComplete="off"
-      onSubmit={onSubmit}
-      width="40%"
-    >
-      <h1>Register</h1>
-      {error && <h1>{error}</h1>}
-      {loading && <Loader />}
-      {message && <h1>{message}</h1>}
-
-      <TextField
-        id="name"
-        type="name"
-        name="name"
-        onChange={onChange}
-        value={name}
-        label="Name"
-        variant="outlined"
-        fullWidth
-      />
-
-      <TextField
-        id="email"
-        type="email"
-        name="email"
-        onChange={onChange}
-        value={email}
-        label="Email"
-        variant="outlined"
-        fullWidth
-      />
-
-      <FormControl required fullWidth>
-        <InputLabel id="role">Role</InputLabel>
-        <Select
-          labelId="role"
-          id="role"
-          name="role"
-          value={role}
-          label="Role *"
-          onChange={onChange}
-        >
-          <MenuItem value="">
-            <em>None</em>
-          </MenuItem>
-          <MenuItem value="teacher">Teacher</MenuItem>
-          <MenuItem value="student">Student</MenuItem>
-        </Select>
-      </FormControl>
-
-      {role == "student" && (
-        <>
-          <TextField
-            id="studentId"
-            type="text"
-            name="studentId"
-            onChange={(event) => setStudentId(event.target.value)}
-            value={studentId}
-            label="Student ID"
-            variant="outlined"
-            fullWidth
-          />
-
-          <TextField
-            id="department"
-            type="text"
-            name="department"
-            onChange={(event) => setDepartment(event.target.value)}
-            value={department}
-            label="Department"
-            variant="outlined"
-            fullWidth
-          />
-        </>
-      )}
-
-      <TextField
-        id="password"
-        type="password"
-        onChange={onChange}
-        name="password"
-        value={password}
-        label="Password"
-        variant="outlined"
-        fullWidth
-      />
-
-      <TextField
-        id="password2"
-        type="password"
-        placeholder="Enter confirm password"
-        onChange={onChange}
-        name="password2"
-        value={password2}
-        label="Confirm Password"
-        variant="outlined"
-        fullWidth
-      />
-
-      <div>
-        <Button type="submit" variant="contained" size="large">
-          {" "}
-          Sign Up
-        </Button>
-      </div>
-
-      <p>
-        Already have an account?{" "}
-        <span>
-          {" "}
-          <Link to={`/login`}>Log In</Link>
-        </span>
-      </p>
-    </Box>
-  );
-};
-
-export default Register;
+import React,{useState} from "react";
+import axios from "axios";
+import {institutionHeaders,selectedInstitution} from "../api/tenant";
+import {useDispatch,useSelector} from "react-redux";
+import {Link,Navigate,useNavigate} from "react-router-dom";
+import {Alert,Button,Card,CardContent,MenuItem,Stack,TextField,Typography} from "@mui/material";
+import {USER_LOGIN_SUCCESS} from "../constants/userConstant";
+import {useInstitution} from "../api/InstitutionContext";
+import {api,errorMessage} from "../api/appointmentApi";
+export default function Register({admin=false}){
+  const user=useSelector(s=>s.userLogin.userInfo),dispatch=useDispatch(),navigate=useNavigate();
+  const {settings}=useInstitution();
+  const [pending,setPending]=useState(false);
+  const [form,setForm]=useState({name:"",email:"",role:"student",password:"",confirm:"",studentId:"",department:""}),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const bind=name=>({value:form[name],onChange:e=>setForm(f=>({...f,[name]:e.target.value}))});
+  if(user&&!admin)return <Navigate to="/" replace/>;
+  const submit=async e=>{e.preventDefault();setError("");if(form.password!==form.confirm){setError("Passwords do not match.");return;}setBusy(true);try{
+    const {confirm,...payload}=form;
+    const {data}=admin?await api(user).post("/users/admin-create",payload):await axios.post((process.env.REACT_APP_BACKEND_URL||"http://localhost:9291/api")+"/users",payload,{headers:institutionHeaders()});
+    if(admin){navigate("/users");}else if(data.pendingApproval){setPending(true);}else{localStorage.setItem("userInfo",JSON.stringify(data));dispatch({type:USER_LOGIN_SUCCESS,payload:data});navigate("/");}
+  }catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
+  if(pending)return <Card variant="outlined" sx={{maxWidth:520,mx:"auto"}}><CardContent><Stack spacing={2}><Typography variant="h5">Registration submitted</Typography><Alert severity="success">Your account is awaiting administrator approval. You can sign in after approval.</Alert><Button component={Link} to="/login">Back to sign in</Button></Stack></CardContent></Card>;
+  return <Card variant="outlined" sx={{maxWidth:520,mx:"auto",mt:2}}><CardContent><Stack component="form" spacing={2} onSubmit={submit}>
+  <Typography variant="h4" component="h1">{admin?"Create user":"Create an account"}</Typography>{!admin&&<Typography color="text.secondary">Institution: {selectedInstitution()}</Typography>}{error&&<Alert severity="error">{error}</Alert>}{!admin&&settings?.requireAccountApproval&&<Alert severity="info">An administrator must approve your account before you can sign in.</Alert>}
+  <TextField required label="Full name" {...bind("name")}/><TextField required type="email" label="Email" {...bind("email")}/><TextField select label="Role" {...bind("role")}><MenuItem value="student">Student</MenuItem><MenuItem value="teacher">Teacher</MenuItem></TextField>
+  {form.role==="student"&&<><TextField required label="Student ID" {...bind("studentId")}/><TextField required label="Department" {...bind("department")}/></>}
+  <TextField required type="password" autoComplete="new-password" label="Password" inputProps={{minLength:8}} {...bind("password")}/><TextField required type="password" autoComplete="new-password" label="Confirm password" {...bind("confirm")}/><Button type="submit" variant="contained" disabled={busy}>{busy?"Creating…":admin?"Create user":"Register"}</Button><Button component={Link} to={admin?"/users":"/login"}>{admin?"Back to users":"Already registered? Sign in"}</Button></Stack></CardContent></Card>;
+}

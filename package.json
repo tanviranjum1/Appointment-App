@@ -1,14 +1,16 @@
 {
   "name": "teacher-std-appointment",
   "version": "1.0.0",
-  "description": "Assignment",
+  "description": "Multi-institution teacher–student appointment scheduling",
   "main": "server.js",
   "scripts": {
     "start": "node server",
     "server": "nodemon server",
-    "client": "npm start -prefix client",
+    "client": "npm --prefix CLIENT start",
     "dev": "concurrently \"npm run server\" \"npm run client\"",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test tests/*.test.js",
+    "test:integration": "node --test tests/booking.integration.js",
+    "seed:demo": "node scripts/seed-demo.js"
   },
   "author": "Tanvir Anjum",
   "license": "ISC",

@@ -28,10 +28,15 @@ const appointmentSchema = new Schema(
       required: true,
       ref: "User",
     },
+    meetingSummary: { type: String, maxlength: 2000, default: "" },
+    followUp: { type: String, maxlength: 1000, default: "" },
+    notesUpdatedAt: Date,
+    slotId: { type: mongoose.Schema.Types.ObjectId },
+    history: [{ status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, action: String, previousStart: Date, previousEnd: Date, newStart: Date, newEnd: Date }],
     status: {
       type: String,
       required: true,
-      enum: ["Submitted", "Approved", "Rejected"],
+      enum: ["Submitted", "Approved", "Rejected", "Cancelled", "Completed", "No-show"],
     },
   },
   {
@@ -39,4 +44,8 @@ const appointmentSchema = new Schema(
   }
 );
 
-module.exports = mongoose.model("Appointment", appointmentSchema);
+appointmentSchema.index({ start: 1 });
+appointmentSchema.index({ studentUserId: 1, status: 1, start: 1 });
+appointmentSchema.index({ teacherUserId: 1, status: 1, start: 1 });
+
+module.exports = require("../services/tenantContext").tenantModel("Appointment", appointmentSchema);

@@ -14,7 +14,7 @@ const connectDB = async () => {
     );
   } catch (e) {
     console.error(
-      colors.red(`${mongoURI}  Error: ${e.message}.red.underline.bold`)
+      colors.red(`MongoDB connection failed: ${e.name}`)
     );
     process.exit(1);
   }

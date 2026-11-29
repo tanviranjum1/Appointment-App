@@ -18,6 +18,7 @@ const teacherSchema = mongoose.Schema(
         from: { type: Date, required: true },
         to: { type: Date, required: true },
         isBooked: { type: Boolean, default: false },
+        reservationId: { type: mongoose.Schema.Types.ObjectId },
       },
     ],
   },
@@ -26,4 +27,4 @@ const teacherSchema = mongoose.Schema(
   }
 );
 
-module.exports = mongoose.model("Teacher", teacherSchema);
+module.exports = require("../services/tenantContext").tenantModel("Teacher", teacherSchema);
