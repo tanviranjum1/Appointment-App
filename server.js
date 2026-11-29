@@ -7,7 +7,7 @@ const teachersRoutes = require("./routes/teachers");
 const studentsRoutes = require("./routes/students");
 
 const app = express();
-const port = 9291;
+const port = process.env.PORT || 9291;
 
 // connect to mongodb.
 connectDB();
@@ -35,9 +35,10 @@ app.use((req, res, next) => {
   );
   res.setHeader(
     "Access-Control-Allow-Methods",
-    "GET, POST, PATCH, PUT, DELETE"
+    "GET, POST, PATCH, PUT, DELETE, OPTIONS"
   );
 
+  if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
 

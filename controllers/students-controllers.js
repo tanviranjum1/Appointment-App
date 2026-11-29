@@ -25,10 +25,10 @@ const searchTeacher = asyncHandler(async (req, res) => {
     const foundTeacher = await Teacher.find(query).populate("userId", "name");
 
     if (!foundTeacher || foundTeacher.length === 0) {
-      return res.status(400).json({ msg: "No such teacher" });
+      return res.json([]);
     }
 
-    return res.status(200).json(foundTeacher);
+    return res.status(200).json(foundTeacher.filter(t => t.userId).map(t => ({ _id: t._id, userId: t.userId, courses: t.courses, availability: t.availability.filter(s => !s.isBooked && s.from > new Date()).map(s => ({ _id: s._id, from: s.from, to: s.to, isBooked: false })) })));
   } catch (error) {
     console.error(error);
     return res.status(500).json({ msg: "Server error" + req.body });
