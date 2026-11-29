@@ -52,7 +52,7 @@ export const createAppointment = (app) => async (dispatch, getState) => {
   }
 };
 
-export const updateAppointment = (appointment) => async (dispatch) => {
+export const updateAppointment = (appointment) => async (dispatch, getState) => {
   try {
     dispatch({
       type: APPOINTMENT_UPDATE_REQUEST,
@@ -61,7 +61,7 @@ export const updateAppointment = (appointment) => async (dispatch) => {
     const { data } = await axios.patch(
       `${process.env.REACT_APP_BACKEND_URL}/appointments/${appointment._id}`,
       appointment,
-      {}
+      { headers: { Authorization: `Bearer ${getState().userLogin.userInfo.token}` } }
     );
 
     dispatch({

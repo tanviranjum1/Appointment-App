@@ -9,7 +9,7 @@ const User = require("../model/User");
 const registerUser = asyncHandler(async (req, res) => {
   const { name, email, password, role } = req.body;
 
-  if (!name || !email || !password || !role) {
+  if (!name || !email || !password || !["teacher", "student"].includes(role)) {
     res.status(400);
     throw new Error("Please add all fields");
   }
@@ -88,7 +88,7 @@ const generateToken = (id) => {
 
 const getUserById = asyncHandler(async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    const user = await User.findById(req.params.id).select("-password");
     res.json(user);
   } catch (err) {
     res.status(500).send("Server Error");
@@ -135,7 +135,7 @@ const editUserById = asyncHandler(async (req, res) => {
       user.isRegistered = isRegistered;
 
       const editeduser = await user.save();
-      res.status(200).json(editeduser);
+      res.status(200).json({ _id: editeduser._id, name: editeduser.name, email: editeduser.email, role: editeduser.role, isRegistered: editeduser.isRegistered });
     }
   } catch (err) {
     console.log("Server error", err);
@@ -155,7 +155,7 @@ const adminRegisterUser = asyncHandler(async (req, res) => {
 
     try {
       const editeduser = await user.save();
-      res.status(200).json(editeduser);
+      res.status(200).json({ _id: editeduser._id, isRegistered: editeduser.isRegistered });
     } catch (err) {
       console.log("Server error", err);
     }

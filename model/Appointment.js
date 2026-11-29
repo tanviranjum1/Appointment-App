@@ -28,10 +28,12 @@ const appointmentSchema = new Schema(
       required: true,
       ref: "User",
     },
+    slotId: { type: mongoose.Schema.Types.ObjectId },
+    history: [{ status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" } }],
     status: {
       type: String,
       required: true,
-      enum: ["Submitted", "Approved", "Rejected"],
+      enum: ["Submitted", "Approved", "Rejected", "Cancelled", "Completed", "No-show"],
     },
   },
   {

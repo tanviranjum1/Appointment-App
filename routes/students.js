@@ -11,7 +11,7 @@ router
 
 router
   .route("/updateTeacherAvailability/:av_id")
-  .patch(studentsControllers.updateTeacherAvailability);
+  .patch(protect, (req, res) => res.status(410).json({ message: "Book through the appointments endpoint instead" }));
 
 router
   .route("/appointments")

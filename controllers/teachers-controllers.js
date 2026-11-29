@@ -66,46 +66,25 @@ const deleteCourse = asyncHandler(async (req, res) => {
 // @desc     Add profile availability
 // @access   Private
 const addAvailability = asyncHandler(async (req, res) => {
-  try {
-    let teacher = await Teacher.findOne({ userId: req.user.id });
-
-    if (!teacher) {
-      // If teacher not found, create a new teacher record
-      teacher = new Teacher({
-        userId: req.user.id,
-        availability: [req.body], // Assuming req.body contains avaialble slots
-      });
-    } else {
-      // If teacher is found, add the course to existing teacher
-      teacher.availability.push(req.body);
-    }
-
-    await teacher.save();
-
-    res.json(teacher);
-  } catch (err) {
-    console.error(err.message);
-    res.status(500).send("Server Error");
-  }
+  const from = new Date(req.body.from), to = new Date(req.body.to);
+  if (!req.body.from || !req.body.to || !require("../services/appointmentPolicy").validSlot(from, to))
+    return res.status(400).json({ message: "Choose a future start and a later end time" });
+  let teacher = await Teacher.findOne({ userId: req.user._id });
+  if (!teacher) teacher = await Teacher.create({ userId: req.user._id });
+  const updated = await Teacher.findOneAndUpdate({ _id: teacher._id,
+    availability: { $not: { $elemMatch: { from: { $lt: to }, to: { $gt: from } } } } },
+    { $push: { availability: { from, to, isBooked: false } } }, { new: true, runValidators: true });
+  if (!updated) return res.status(409).json({ message: "This slot overlaps an existing slot" });
+  res.json(updated);
 });
 
-// @route    DELETE api/teachers/profile/deleteAvailability/:av_id
-// @desc     Delete an availability from teacher
-// @access   Private
 const deleteAvailability = asyncHandler(async (req, res) => {
-  try {
-    const foundTeacher = await Teacher.findOne({ userId: req.user.id });
-
-    foundTeacher.availability = foundTeacher.availability.filter(
-      (available) => available._id.toString() !== req.params.av_id
-    );
-
-    await foundTeacher.save();
-    return res.status(200).json(foundTeacher);
-  } catch (error) {
-    console.error(error);
-    return res.status(500).json({ msg: "Server error" });
-  }
+  if (!/^[a-f0-9]{24}$/i.test(req.params.av_id)) return res.status(400).json({ message: "Invalid slot" });
+  const updated = await Teacher.findOneAndUpdate({ userId: req.user._id,
+    availability: { $elemMatch: { _id: req.params.av_id, isBooked: { $ne: true } } } },
+    { $pull: { availability: { _id: req.params.av_id, isBooked: { $ne: true } } } }, { new: true });
+  if (!updated) return res.status(409).json({ message: "Slot not found or already booked" });
+  res.json(updated);
 });
 
 // logged in user, get appointments
@@ -119,10 +98,8 @@ const getAppointmentRequestsForLoggedInTeacher = asyncHandler(
         teacherUserId: req.user.id,
       };
 
-      if (status != "") {
+      if (status) {
         query.status = status;
-      } else {
-        query.status = "Submitted";
       }
       const appointments = await Appointment.find(query).populate(
         "studentUserId",

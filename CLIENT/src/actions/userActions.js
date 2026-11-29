@@ -347,7 +347,7 @@ export const updateUser = (user) => async (dispatch, getState) => {
     const { data } = await axios.put(
       `${process.env.REACT_APP_BACKEND_URL}/users/${user._id}`,
       user,
-      {}
+      { headers: { Authorization: `Bearer ${getState().userLogin.userInfo.token}` } }
     );
 
     dispatch({
@@ -415,13 +415,14 @@ export const adminRegisterUser = (id) => async (dispatch, getState) => {
   }
 };
 
-export const listUserDetails = (id) => async (dispatch) => {
+export const listUserDetails = (id) => async (dispatch, getState) => {
   try {
     dispatch({ type: USER_DETAILS_REQUEST });
 
     console.log("Action hit");
     const { data } = await axios.get(
-      `${process.env.REACT_APP_BACKEND_URL}/users/${id}`
+      `${process.env.REACT_APP_BACKEND_URL}/users/${id}`,
+      { headers: { Authorization: `Bearer ${getState().userLogin.userInfo.token}` } }
     );
 
     dispatch({
