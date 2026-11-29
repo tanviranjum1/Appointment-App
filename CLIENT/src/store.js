@@ -1,5 +1,6 @@
 import { createStore, combineReducers, applyMiddleware } from "redux";
 import thunk from "redux-thunk";
+import {initializeInstitution,selectedInstitution} from "./api/tenant";
 import { composeWithDevTools } from "redux-devtools-extension";
 import {
   userLoginReducer,
@@ -54,9 +55,9 @@ const reducer = combineReducers({
   studentProfileCreate: studentProfileCreateReducer,
 });
 
-const userInfoFromStorage = localStorage.getItem("userInfo")
-  ? JSON.parse(localStorage.getItem("userInfo"))
-  : null;
+initializeInstitution();
+let userInfoFromStorage=null;
+try{const saved=JSON.parse(localStorage.getItem("userInfo"));if(saved?.token&&(saved.institution||"default")===selectedInstitution())userInfoFromStorage=saved;else localStorage.removeItem("userInfo");}catch{localStorage.removeItem("userInfo");}
 
 const initialState = {
   userLogin: { userInfo: userInfoFromStorage },

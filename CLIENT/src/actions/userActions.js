@@ -25,6 +25,7 @@ import {
   USER_UPDATE_SUCCESS,
 } from "../constants/userConstant";
 import axios from "axios";
+import {institutionHeaders} from "../api/tenant";
 
 export const login = (email, password) => async (dispatch) => {
   try {
@@ -33,11 +34,11 @@ export const login = (email, password) => async (dispatch) => {
     });
 
     const config = {
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...institutionHeaders() },
     };
 
     const { data } = await axios.post(
-      `${process.env.REACT_APP_BACKEND_URL}/users/login`,
+      `${process.env.REACT_APP_BACKEND_URL||"http://localhost:9291/api"}/users/login`,
       { email, password },
       config
     );

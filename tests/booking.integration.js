@@ -7,6 +7,9 @@ const Teacher=require("../model/Teacher");
 const Appointment=require("../model/Appointment");
 const Notification=require("../model/Notification");
 const EmailJob=require("../model/EmailJob");
+const Tenant=require("../model/Tenant");
+const {initialize}=require("../services/tenantContext");
+const {databaseName}=require("../services/tenantRegistry");
 process.env.JWT_SECRET="integration-only-secret-never-use-in-production";
 const app=require("../server");
 let server,base;
@@ -16,11 +19,11 @@ before(async()=>{
   await mongoose.connect(uri);
   if(!mongoose.connection.name.endsWith("_test"))throw new Error("Refusing to test on a non-test database");
   await mongoose.connection.dropDatabase();
-  await Promise.all([User.init(),Teacher.init(),Appointment.init(),Notification.init(),EmailJob.init()]);
+  await Promise.all([initialize(),Tenant.init()]);
   await new Promise(resolve=>{server=app.listen(0,"127.0.0.1",resolve);});
   base="http://127.0.0.1:"+server.address().port+"/api";
 });
-after(async()=>{if(server)await new Promise(resolve=>server.close(resolve));if(mongoose.connection.readyState===1&&mongoose.connection.name.endsWith("_test"))await mongoose.connection.dropDatabase();await mongoose.disconnect();});
+after(async()=>{if(server)await new Promise(resolve=>server.close(resolve));if(mongoose.connection.readyState===1&&mongoose.connection.name.endsWith("_test")){for(const slug of ["test-alpha","test-beta"]){await mongoose.connection.useDb(databaseName(slug),{useCache:true}).dropDatabase();}await mongoose.connection.dropDatabase();}await mongoose.disconnect();});
 const req=async (method,path,user,body)=>{
   const response=await fetch(base+path,{method,headers:{"Content-Type":"application/json",...(user?{Authorization:"Bearer "+jwt.sign({id:user._id},process.env.JWT_SECRET)}:{})},...(body?{body:JSON.stringify(body)}:{})});
   return {status:response.status,data:await response.json()};
@@ -139,4 +142,44 @@ test("email reminder queue is deduplicated and skips stale appointments",async()
   await deliverOne(settings,async()=>{throw new Error("must not send");});
   assert.equal(await EmailJob.countDocuments({appointmentId:a._id,status:"sent"}),1);assert.equal(await EmailJob.countDocuments({appointmentId:a._id,status:"skipped"}),1);
  }finally{for(const [key,value] of Object.entries(old)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
+});
+
+test("named institutions isolate users, settings, bookings and tokens; enforce quota and suspension",async()=>{
+ const secret="test-platform-key-longer-than-thirty-two-characters";
+ process.env.PLATFORM_ADMIN_KEY=secret;
+ const call=async(method,path,body,slug="default",token)=>{
+  const response=await fetch(base+path,{method,headers:{"Content-Type":"application/json","X-Institution-Slug":slug,...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  return {status:response.status,data:await response.json()};
+ };
+ const provision=(slug,name)=>call("POST","/platform/institutions",{slug,name,adminName:"Local Admin",adminEmail:"same@example.test",adminPassword:"test-password-123",maxUsers:2},"default",secret);
+ try{
+  assert.equal((await call("GET","/platform/institutions")).status,401);
+  assert.equal((await provision("test-alpha","Alpha")).status,201);
+  assert.equal((await provision("test-beta","Beta")).status,201);
+  const login=slug=>call("POST","/users/login",{email:"same@example.test",password:"test-password-123"},slug);
+  const [alpha,beta]=await Promise.all([login("test-alpha"),login("test-beta")]);
+  assert.equal(alpha.status,200);assert.equal(beta.status,200);
+  assert.equal(alpha.data.institution,"test-alpha");assert.equal(beta.data.institution,"test-beta");
+  assert.equal((await call("GET","/appointments",null,"test-beta",alpha.data.token)).status,401);
+  assert.equal((await call("GET","/platform/institutions",null,"default",alpha.data.token)).status,401);
+  assert.equal((await call("GET","/settings",null,"test-alpha")).data.name,"Alpha");
+  assert.equal((await call("GET","/settings",null,"test-beta")).data.name,"Beta");
+  const mk=(email)=>({name:"Teacher",email,password:"test-password",role:"teacher"});
+  const concurrent=await Promise.all(["one@example.test","two@example.test"].map(email=>call("POST","/users/admin-create",mk(email),"test-alpha",alpha.data.token)));
+  assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
+  const aUsers=await call("POST","/users/list",{role:""},"test-alpha",alpha.data.token),bUsers=await call("POST","/users/list",{role:""},"test-beta",beta.data.token);
+  assert.equal(aUsers.data.length,2);assert.equal(bUsers.data.length,1);
+  const teacher=concurrent.find(r=>r.status===201).data;
+  assert.equal((await call("GET","/users/"+teacher._id,null,"test-beta",beta.data.token)).data,null);
+  const aDb=mongoose.connection.useDb(databaseName("test-alpha"),{useCache:true});
+  const start=new Date(Date.now()+86400000);
+  const created=await aDb.models.Appointment.create({teacherUserId:teacher._id,studentUserId:alpha.data._id,courseTitle:"Alpha only",agenda:"Private",start,end:new Date(+start+1800000),status:"Approved"});
+  const [aAppointments,bAppointments]=await Promise.all([call("GET","/appointments",null,"test-alpha",alpha.data.token),call("GET","/appointments",null,"test-beta",beta.data.token)]);
+  assert.equal(aAppointments.data.length,1);assert.equal(aAppointments.data[0].teacherUserId.name,"Teacher");assert.equal(bAppointments.data.length,0);
+  assert.equal((await call("GET","/appointments/"+created.id,null,"test-beta",beta.data.token)).status,404);
+  assert.equal((await call("GET","/reports/appointments?from="+encodeURIComponent(new Date(+start-3600000).toISOString())+"&to="+encodeURIComponent(new Date(+start+3600000).toISOString()),null,"test-beta",beta.data.token)).data.totals.total,0);
+  assert.equal((await call("PATCH","/platform/institutions/test-alpha",{status:"suspended",plan:"starter",maxUsers:2},"default",secret)).status,200);
+  assert.equal((await call("GET","/appointments",null,"test-alpha",alpha.data.token)).status,403);
+  assert.equal((await call("GET","/appointments",null,"test-beta",beta.data.token)).status,200);
+ }finally{delete process.env.PLATFORM_ADMIN_KEY;}
 });

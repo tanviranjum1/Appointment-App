@@ -5,6 +5,7 @@ import { AppBar, Box, Button, Stack, Toolbar, Typography, CssBaseline, ThemeProv
 import { logout } from "./actions/userActions";
 import Register from "./pages/Register";
 import Login from "./pages/Login";
+import PlatformAdmin from "./pages/PlatformAdmin";
 import UserEdit from "./pages/UserEdit";
 import UserList from "./pages/UserList";
 import UserCreate from "./pages/UserCreate";
@@ -38,6 +39,7 @@ function Navigation(){
 function App(){
   return <ThemeProvider theme={theme}><CssBaseline/><InstitutionProvider><BrowserRouter><Navigation/><Box component="main" sx={{maxWidth:1240,mx:"auto",p:{xs:2,md:4},minWidth:0}}>
   <Routes>
+    <Route path="/platform" element={<PlatformAdmin/>}/>
     <Route path="/login" element={<Login/>}/><Route path="/register" element={<Register/>}/>
     <Route path="/" element={<Guard><AppointmentWorkspace dashboard/></Guard>}/>
     <Route path="/appointments" element={<Guard><AppointmentWorkspace/></Guard>}/>
