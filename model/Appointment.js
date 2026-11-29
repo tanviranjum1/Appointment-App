@@ -28,6 +28,9 @@ const appointmentSchema = new Schema(
       required: true,
       ref: "User",
     },
+    meetingSummary: { type: String, maxlength: 2000, default: "" },
+    followUp: { type: String, maxlength: 1000, default: "" },
+    notesUpdatedAt: Date,
     slotId: { type: mongoose.Schema.Types.ObjectId },
     history: [{ status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, action: String, previousStart: Date, previousEnd: Date, newStart: Date, newEnd: Date }],
     status: {

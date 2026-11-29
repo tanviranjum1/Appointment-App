@@ -41,6 +41,7 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use("/api/notifications", require("./routes/notifications"));
 app.use("/api/users", usersRoutes);
 app.use("/api/appointments", appointmentsRoutes);
 app.use("/api/teachers", teachersRoutes);
@@ -52,5 +53,5 @@ app.get("/", async function (req, res) {
 
 app.use(notFound, errorHandler);
 
-if (require.main === module) connectDB().then(() => app.listen(port, () => console.log(`Now listening on port ${port}`)));
+if (require.main === module) connectDB().then(async () => { await require("./model/Notification").init(); app.listen(port, () => console.log(`Now listening on port ${port}`)); }).catch(error=>{console.error("Startup failed",error.message);process.exitCode=1;});
 module.exports = app;

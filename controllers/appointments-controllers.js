@@ -5,6 +5,7 @@ const User = require("../model/User");
 const asyncHandler = require("express-async-handler");
 const { ACTIVE, transitionAllowed, validSlot } = require("../services/appointmentPolicy");
 const { transaction, lockUser, reject } = require("../services/schedulingTransaction");
+const {notify}=require("../services/notifications");
 
 const validId = id => typeof id === "string" && /^[a-f0-9]{24}$/i.test(id);
 const scope = user => user.role === "admin" ? {} : user.role === "teacher"
@@ -24,7 +25,7 @@ const getAppointmentById = asyncHandler(async (req, res) => {
   res.json(await item.populate(["teacherUserId", "studentUserId"].map(path => ({path, select:"name"}))));
 });
 async function teacherSlot(teacherUserId, slotId, courseTitle, session) {
-  if (!(await User.exists({ _id: teacherUserId, role: "teacher" }).session(session))) reject(404, "Teacher not found");
+  await lockUser(teacherUserId, "teacher", session);
   const teacher = await Teacher.findOne({ userId: teacherUserId }).session(session);
   const slot = teacher && teacher.availability.id(slotId);
   if (!slot || !teacher.courses.some(c => c.courseTitle === courseTitle)) reject(404, "Slot or course not found");
@@ -32,6 +33,8 @@ async function teacherSlot(teacherUserId, slotId, courseTitle, session) {
   return {teacher, slot};
 }
 async function claimSlot(teacher, slot, studentId, reservationId, session, excludedId) {
+  const exact = await Appointment.exists({teacherUserId:teacher.userId,slotId:slot._id,status:{$in:ACTIVE},...(excludedId?{_id:{$ne:excludedId}}:{})}).session(session);
+  if (exact) reject(409,"This slot already has an active appointment");
   const conflict = await Appointment.exists({
     ...(excludedId ? { _id: { $ne: excludedId } } : {}),
     status: { $in: ACTIVE }, start: { $lt: slot.to }, end: { $gt: slot.from },
@@ -44,6 +47,8 @@ async function claimSlot(teacher, slot, studentId, reservationId, session, exclu
   ] }, { $set: { "availability.$[slot].isBooked": true, "availability.$[slot].reservationId": reservationId } },
   { session, arrayFilters: [{ "slot._id": slot._id }] });
   if (!claimed.modifiedCount) reject(409, "Someone has reserved this time. Choose another slot.");
+  const verified=await Teacher.findOne({_id:teacher._id,availability:{$elemMatch:{_id:slot._id,isBooked:true,reservationId}}}).session(session);
+  if(!verified) reject(409,"Slot reservation could not be verified");
 }
 async function releaseSlot(item, session) {
   if (!item.slotId) return; // Legacy records are reconciled separately, never guessed.
@@ -65,6 +70,7 @@ const createAppointment = asyncHandler(async (req, res) => {
     const [created] = await Appointment.create([{ _id:id, slotId, studentUserId:req.user._id, teacherUserId,
       agenda:agenda.trim(), courseTitle, start:slot.from, end:slot.to, status:"Submitted",
       history:[{status:"Submitted",at:new Date(),by:req.user._id,action:"Requested"}] }], {session});
+    await notify(created,req.user._id,"Requested",session);
     return created;
   });
   res.status(201).json(item);
@@ -77,7 +83,9 @@ const updateAppointmentById = asyncHandler(async (req, res) => {
     if (["Rejected","Cancelled"].includes(status)) await releaseSlot(item,session);
     item.status = status;
     item.history.push({status,at:new Date(),by:req.user._id});
-    return await item.save({session});
+    await item.save({session});
+    await notify(item,req.user._id,status,session);
+    return item;
   });
   res.json(updated);
 });
@@ -110,8 +118,22 @@ const rescheduleAppointment = asyncHandler(async (req,res) => {
     await claimSlot(teacher,slot,item.studentUserId,item._id,session,item._id);
     item.slotId=slot._id;item.start=slot.from;item.end=slot.to;item.status="Submitted";
     item.history.push({status:"Submitted",action:"Rescheduled",at:new Date(),by:req.user._id,previousStart,previousEnd,newStart:slot.from,newEnd:slot.to});
-    return await item.save({session});
+    await item.save({session});
+    await notify(item,req.user._id,"Rescheduled",session);
+    return item;
   });
   res.json(updated);
 });
-module.exports={getAppointments,getAppointmentById,createAppointment,updateAppointmentById,getRescheduleSlots,rescheduleAppointment};
+const updateNotes=asyncHandler(async(req,res)=>{
+  if(req.user.role!=="teacher") reject(403,"Only the assigned teacher can edit meeting notes");
+  const {meetingSummary,followUp}=req.body;
+  if(typeof meetingSummary!=="string"||typeof followUp!=="string"||meetingSummary.length>2000||followUp.length>1000) reject(400,"Meeting summary or follow-up is too long");
+  const item=await transaction(async session=>{
+    const a=await findOwned(req,session);
+    if(a.status!=="Completed") reject(409,"Meeting notes can be added after completion");
+    a.meetingSummary=meetingSummary.trim();a.followUp=followUp.trim();a.notesUpdatedAt=new Date();
+    a.history.push({status:a.status,action:"Meeting summary updated",at:new Date(),by:req.user._id});
+    await a.save({session});await notify(a,req.user._id,"Notes",session);return a;
+  });res.json(item);
+});
+module.exports={getAppointments,getAppointmentById,createAppointment,updateAppointmentById,getRescheduleSlots,rescheduleAppointment,updateNotes};
