@@ -25,3 +25,8 @@ Existing records are retained. Older appointments lack reservation IDs and full 
 - Overlapping and past availability is refused; a reserved slot cannot be removed.
 - Calendar and list agree on dates/statuses; filter, refresh and direct route navigation work on desktop and mobile.
 - Test student registration, administrator user management and course management before production.
+
+## Phase 2 verification
+- Publish 1–12 weekly slots in one batch; verify an overlapping date rejects the entire batch.
+- Reschedule a future pending or approved appointment from the details dialog; verify the original reservation is released and the new request is pending. A failed move must retain the original reservation.
+- Run `npm run test:integration` with `TEST_MONGO_URI` pointing to a disposable replica-set database whose name ends in `_test`. The test suite deletes that database. GitHub Actions runs the unit tests, client build and integration suite.

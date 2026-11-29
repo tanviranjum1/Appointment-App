@@ -1,0 +1,61 @@
+const {test,before,after}=require("node:test");
+const assert=require("node:assert/strict");
+const mongoose=require("mongoose");
+const jwt=require("jsonwebtoken");
+const User=require("../model/User");
+const Teacher=require("../model/Teacher");
+const Appointment=require("../model/Appointment");
+process.env.JWT_SECRET="integration-only-secret-never-use-in-production";
+const app=require("../server");
+let server,base;
+const uri=process.env.TEST_MONGO_URI;
+before(async()=>{
+  if(!uri) throw new Error("Set TEST_MONGO_URI to a disposable replica-set database ending in _test");
+  await mongoose.connect(uri);
+  if(!mongoose.connection.name.endsWith("_test"))throw new Error("Refusing to test on a non-test database");
+  await Promise.all([User.init(),Teacher.init(),Appointment.init()]);
+  await mongoose.connection.dropDatabase();
+  await Promise.all([User.createCollection(),Teacher.createCollection(),Appointment.createCollection()]);
+  await new Promise(resolve=>{server=app.listen(0,"127.0.0.1",resolve);});
+  base="http://127.0.0.1:"+server.address().port+"/api";
+});
+after(async()=>{if(server)await new Promise(resolve=>server.close(resolve));if(mongoose.connection.readyState===1&&mongoose.connection.name.endsWith("_test"))await mongoose.connection.dropDatabase();await mongoose.disconnect();});
+const req=async (method,path,user,body)=>{
+  const response=await fetch(base+path,{method,headers:{"Content-Type":"application/json",...(user?{Authorization:"Bearer "+jwt.sign({id:user._id},process.env.JWT_SECRET)}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  return {status:response.status,data:await response.json()};
+};
+async function account(role,n){return User.create({name:role+n,email:role+n+"@example.test",password:"test-only",role,isRegistered:true});}
+test("concurrent booking, access controls, atomic reschedule and cancellation",async()=>{
+  const [student,other,t1,t2]=await Promise.all([account("student",1),account("student",2),account("teacher",1),account("teacher",2)]);
+  const start=new Date(Date.now()+86400000),end=new Date(+start+1800000),later=new Date(+start+3600000),laterEnd=new Date(+later+1800000);
+  const [p1,p2]=await Promise.all([Teacher.create({userId:t1._id,courses:[{courseTitle:"Math",department:"Science"}],availability:[{from:start,to:end},{from:later,to:laterEnd}]}),Teacher.create({userId:t2._id,courses:[{courseTitle:"Math",department:"Science"}],availability:[{from:start,to:end},{from:later,to:laterEnd}]})]);
+  const book=(s,t,slot)=>req("POST","/appointments",s,{teacherUserId:t.id,slotId:slot.id,courseTitle:"Math",agenda:"Test"});
+  const responses=await Promise.all([book(student,t1,p1.availability[0]),book(student,t2,p2.availability[0])]);
+  assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+  const winner=responses.find(r=>r.status===201).data;
+  assert.equal(await Appointment.countDocuments({studentUserId:student._id}),1);
+  const winningTeacher=String(winner.teacherUserId)===t1.id?t1:t2;
+  const winningProfile=winningTeacher.id===t1.id?p1:p2;
+  assert.equal((await book(other,winningTeacher,winningProfile.availability[0])).status,409);
+  assert.equal((await req("GET","/appointments/"+winner._id,other)).status,404);
+  assert.equal((await req("GET","/appointments",null)).status,401);
+  assert.equal((await req("PATCH","/appointments/"+winner._id,student,{status:"Approved"})).status,409);
+  assert.equal((await req("PATCH","/appointments/"+winner._id,winningTeacher,{status:"Approved"})).status,200);
+  {
+    const moved=await req("PATCH","/appointments/"+winner._id+"/reschedule",student,{slotId:winningProfile.availability[1].id});
+    assert.equal(moved.status,200,JSON.stringify(moved.data));assert.equal(moved.data.status,"Submitted");
+    assert.equal(moved.data._id,winner._id);
+    const profile=await Teacher.findById(winningProfile._id);assert.equal(profile.availability[0].isBooked,false);assert.equal(profile.availability[1].isBooked,true);
+  }
+  assert.equal((await req("PATCH","/appointments/"+winner._id,student,{status:"Cancelled"})).status,200);
+  const profile=await Teacher.findById(winningProfile._id);assert.equal(profile.availability.some(s=>s.isBooked),false);
+});
+test("availability batch is all-or-nothing",async()=>{
+  const teacher=await account("teacher",3);
+  const start=new Date(Date.now()+86400000),end=new Date(+start+1800000);
+  const slot={from:start.toISOString(),to:end.toISOString()};
+  assert.equal((await req("PUT","/teachers/profile/availability",teacher,{slots:[slot]})).status,200);
+  const next={from:new Date(+start+86400000).toISOString(),to:new Date(+end+86400000).toISOString()};
+  assert.equal((await req("PUT","/teachers/profile/availability",teacher,{slots:[next,slot]})).status,409);
+  assert.equal((await Teacher.findOne({userId:teacher._id})).availability.length,1);
+});

@@ -9,8 +9,7 @@ const studentsRoutes = require("./routes/students");
 const app = express();
 const port = process.env.PORT || 9291;
 
-// connect to mongodb.
-connectDB();
+
 
 const { notFound, errorHandler } = require("./middlewares/errorMiddleware.js");
 
@@ -53,6 +52,5 @@ app.get("/", async function (req, res) {
 
 app.use(notFound, errorHandler);
 
-app.listen(port, () => {
-  console.log(`Now listening on port ${port}`);
-});
+if (require.main === module) connectDB().then(() => app.listen(port, () => console.log(`Now listening on port ${port}`)));
+module.exports = app;
